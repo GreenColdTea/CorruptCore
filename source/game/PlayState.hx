@@ -1806,7 +1806,7 @@ class PlayState extends MusicBeatState
 		#if DISCORD_ALLOWED
 		if (health > 0 && !paused && iconP2 != null && FlxG.autoPause)
 		{
-			final songName:String = SONG.song != null ? SONG.song.replace("-", " ") : "";
+			final songName:String = SONG.song?.replace("-", " ") ?? "";
 			DiscordClient.changePresence(detailsPausedText, songName, iconP2.getCharacter());
 		}
 		#end

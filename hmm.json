@@ -1,35 +1,23 @@
 {
   "dependencies": [
     {
+      "name": "format",
+      "type": "haxelib"
+    },
+    {
       "name": "flixel",
       "type": "git",
       "url": "https://github.com/FNF-CC-ENGINE/flixel.git"
     },
     {
-      "name": "lime",
+      "name": "flixel-addons",
       "type": "git",
-      "url": "https://github.com/GreenColdTea/lime-fc.git"
+      "url": "https://github.com/FunkinCrew/flixel-addons.git"
     },
     {
-      "name": "openfl",
+      "name": "flixel-animate",
       "type": "git",
-      "url": "https://github.com/FNF-CC-ENGINE/openfl-fc"
-    },
-    {
-      "name": "format",
-      "type": "haxelib"
-    },
-    {
-      "name": "hxp",
-      "type": "haxelib"
-    },
-    {
-      "name": "svg",
-      "type": "haxelib"
-    },
-    {
-      "name": "flixel-waveform",
-      "type": "haxelib"
+      "url": "https://github.com/FNF-CC-ENGINE/flixel-animate-fc.git"
     },
     {
       "name": "flixel-tools",
@@ -37,52 +25,9 @@
       "version": "1.5.1"
     },
     {
-      "name": "hxdiscord_rpc",
-      "type": "haxelib",
-      "version": "1.3.0"
-    },
-    {
-      "name": "flixel-addons",
-      "type": "git",
-      "url": "https://github.com/GreenColdTea/flixel-addons.git",
-      "ref": "funkin-before-rebase"
-    },
-    {
-      "name": "nape-haxe4",
-      "type": "git",
-      "url": "https://github.com/HaxeFlixel/nape-haxe4",
-      "ref": "master",
-      "dir": "haxelib"
-    },
-    {
-      "name": "haxeui-core",
-      "type": "git",
-      "url": "https://github.com/FunkinCrew/haxeui-core.git"
-    },
-    {
-      "name": "haxeui-flixel",
-      "type": "git",
-      "url": "https://github.com/haxeui/haxeui-flixel.git"
-    },
-    {
-      "name": "hxcpp",
-      "type": "git",
-      "url": "https://github.com/GreenColdTea/hxcpp.git"
-    },
-    {
-      "name": "hxvlc",
-      "type": "git",
-      "url": "https://github.com/MAJigsaw77/hxvlc.git"
-    },
-    {
       "name": "flxgif",
       "type": "git",
       "url": "https://github.com/FNF-CC-ENGINE/flxgif.git"
-    },
-    {
-      "name": "flxsoundfilters",
-      "type": "git",
-      "url": "https://github.com/TheZoroForce240/FlxSoundFilters.git"
     },
     {
       "name": "flxrhythmconductor",
@@ -90,10 +35,9 @@
       "url": "https://github.com/PurSnake/FlxRhythmConductor.git"
     },
     {
-      "name": "rulescript",
+      "name": "flxsoundfilters",
       "type": "git",
-      "url": "https://github.com/FNF-CC-ENGINE/RuleScript.git",
-      "ref": "dev"
+      "url": "https://github.com/TheZoroForce240/FlxSoundFilters.git"
     },
     {
       "name": "hscript",
@@ -102,14 +46,14 @@
       "ref": "e38a276448c746e9025cf70d4b4d92294c11e82d"
     },
     {
-      "name": "sl-windows-api",
+      "name": "hxcpp",
       "type": "git",
-      "url": "https://github.com/GreenColdTea/windows-api-improved.git"
+      "url": "https://github.com/GreenColdTea/hxcpp.git"
     },
     {
-      "name": "flixel-animate",
-      "type": "git",
-      "url": "https://github.com/FNF-CC-ENGINE/flixel-animate-fc.git"
+      "name": "hxdiscord_rpc",
+      "type": "haxelib",
+      "version": "1.3.0"
     },
     {
       "name": "hxluajit",
@@ -120,6 +64,47 @@
       "name": "hxluajit-wrapper",
       "type": "git",
       "url": "https://github.com/MAJigsaw77/hxluajit-wrapper.git"
+    },
+    {
+      "name": "hxp",
+      "type": "haxelib"
+    },
+    {
+      "name": "hxvlc",
+      "type": "git",
+      "url": "https://github.com/MAJigsaw77/hxvlc.git"
+    },
+    {
+      "name": "lime",
+      "type": "git",
+      "url": "https://github.com/GreenColdTea/lime-fc.git"
+    },
+    {
+      "name": "nape-haxe4",
+      "type": "git",
+      "url": "https://github.com/HaxeFlixel/nape-haxe4",
+      "ref": "master",
+      "dir": "haxelib"
+    },
+    {
+      "name": "openfl",
+      "type": "git",
+      "url": "https://github.com/FNF-CC-ENGINE/openfl-fc"
+    },
+    {
+      "name": "rulescript",
+      "type": "git",
+      "url": "https://github.com/FNF-CC-ENGINE/RuleScript.git",
+      "ref": "dev"
+    },
+    {
+      "name": "sl-windows-api",
+      "type": "git",
+      "url": "https://github.com/GreenColdTea/windows-api-improved.git"
+    },
+    {
+      "name": "svg",
+      "type": "haxelib"
     },
     {
       "name": "thx.semver",
