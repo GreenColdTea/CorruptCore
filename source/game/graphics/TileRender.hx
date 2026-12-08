@@ -143,9 +143,6 @@ class TileRender extends FlxSprite
 		final program = context3D.createProgram(AGAL);
 		program.upload(vertexCode, fragmentCode);
 
-		if (program.__shaderProgram == null)
-			return null;
-
 		__c3dProgram = program;
 		return __c3dProgram;
 	}
@@ -181,6 +178,9 @@ class TileRender extends FlxSprite
 	#if MODCHART_ALLOWED
 	private function tryDrawModchartMesh():Bool
 	{
+		final context3D = FlxG.stage?.context3D;
+		if (context3D == null || context3D.isBGFX) return false;
+
 		final pNote:Null<Note> = parentNote ?? ((this is Sustain) ? (cast this : Sustain).parent : null);
 		final state = PlayState.instance;
 		final modMgr = state?.modManager;
