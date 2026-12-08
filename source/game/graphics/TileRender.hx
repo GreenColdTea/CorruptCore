@@ -12,7 +12,6 @@ import flixel.util.FlxDestroyUtil;
 
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DBufferUsage;
-import openfl.display3D.Context3DProgramFormat;
 import openfl.display3D.Context3DProgramType;
 import openfl.display3D.Context3DTriangleFace;
 import openfl.display3D.Context3DVertexBufferFormat;
@@ -23,7 +22,6 @@ import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
 import openfl.geom.Matrix3D;
 import openfl.utils.AGALMiniAssembler;
-import openfl.utils.ByteArray;
 import openfl.Vector;
 
 import game.objects.Note;
@@ -38,6 +36,7 @@ import math.Vector3;
 using flixel.util.FlxColorTransformUtil;
 
 @:access(openfl.display3D.Context3D)
+@:access(openfl.display3D.Program3D)
 @:access(flixel.FlxCamera)
 class TileRender extends FlxSprite
 {
@@ -48,30 +47,27 @@ class TileRender extends FlxSprite
 	static final sharedMatrix:Matrix = new Matrix();
 	static final sharedMatrix3D:Matrix3D = new Matrix3D();
 	static final sharedVec3_0:Vector3 = new Vector3(0.0, 0.0, 0.0);
+	static final sharedColorVec:Vector<Float> = new Vector<Float>(4, false);
 
 	static var spineX:Vector<Float> = new Vector<Float>(64, false);
 	static var spineY:Vector<Float> = new Vector<Float>(64, false);
 	static var spineNX:Vector<Float> = new Vector<Float>(64, false);
 	static var spineNY:Vector<Float> = new Vector<Float>(64, false);
 
-    static var __c3dProgram:Null<Program3D> = null;
+	static var _offsetX:Float = 0.0;
+	static var _offsetY:Float = 0.0;
+
+	static var __c3dProgram:Null<Program3D> = null;
 	static var __c3dVertexBuffer:Null<VertexBuffer3D> = null;
 	static var __c3dIndexBuffer:Null<IndexBuffer3D> = null;
 	static var __c3dVertexCapacity:Int = 0;
 	static var __c3dIndexCapacity:Int = 0;
 
-	static var _offsetX:Float = 0.0;
-	static var _offsetY:Float = 0.0;
-
 	private var sustainInterleaved:Vector<Float> = new Vector<Float>(512, false);
 	private var sustainIndices:Vector<Int> = new Vector<Int>(192, false);
 
-    private var _floatCapacity:Int = 512;
+	private var _floatCapacity:Int = 512;
 	private var _indexCapacity:Int = 192;
-
-	public var tailAnim(default, set):Null<String> = null;
-	public var segmentsPerTile:Int = !ClientPrefs.lowQuality ? 6 : 3;
-	public var skew:FlxPoint = FlxPoint.get();
 
 	private var tailFrame:Null<FlxFrame> = null;
 	private var bodyFrame:Null<FlxFrame> = null;
@@ -79,6 +75,10 @@ class TileRender extends FlxSprite
 
 	private var tiles:Float = 0.0;
 	private var tileCount:Int = 0;
+
+	public var tailAnim(default, set):Null<String> = null;
+	public var segmentsPerTile:Int = !ClientPrefs.lowQuality ? 6 : 3;
+	public var skew:FlxPoint = FlxPoint.get();
 
 	#if MODCHART_ALLOWED
 	public var parentNote:Null<Note> = null;
@@ -124,34 +124,31 @@ class TileRender extends FlxSprite
 	}
 
 	private static function ensureProgram(context3D:Context3D):Null<Program3D>
-    {
-        if (__c3dProgram != null) 
-            return __c3dProgram;
+	{
+		if (__c3dProgram != null)
+			return __c3dProgram;
 
-        final vertexSource =
-            "mov vt0.xy, va0.xy\n"
-            + "mov vt0.z, vc4.x\n"
-            + "mov vt0.w, vc4.w\n"
-            + "m44 op, vt0, vc0\n"
-            + "mov v0, va1\n";
+		final vertexAssembler = new AGALMiniAssembler();
+		final vertexCode = vertexAssembler.assemble(Context3DProgramType.VERTEX,
+			"m44 op, va0, vc0\n" +
+			"mov v0, va1\n"
+		);
 
-        final fragmentSource =
-            "tex ft0, v0, fs0 <2d,clamp,linear>\n"
-            + "mul ft0, ft0, fc0\n"
-            + "add oc, ft0, fc1\n";
+		final fragmentAssembler = new AGALMiniAssembler();
+		final fragmentCode = fragmentAssembler.assemble(Context3DProgramType.FRAGMENT,
+			"tex ft0, v0, fs0 <2d, linear, clamp>\n" +
+			"mul oc, ft0, fc0\n"
+		);
 
-        final assembler = new AGALMiniAssembler();
-        final vsBytes:ByteArray = assembler.assemble("vertex", vertexSource);
-        final fsBytes:ByteArray = assembler.assemble("fragment", fragmentSource);
+		final program = context3D.createProgram(AGAL);
+		program.upload(vertexCode, fragmentCode);
 
-        if (assembler.error != null && assembler.error != "")
-            return null;
+		if (program.__shaderProgram == null)
+			return null;
 
-        final program = context3D.createProgram();
-        program.upload(vsBytes, fsBytes);
-        __c3dProgram = program;
-        return __c3dProgram;
-    }
+		__c3dProgram = program;
+		return __c3dProgram;
+	}
 
 	private static function buildOrthoMatrix(width:Float, height:Float, out:Matrix3D):Matrix3D
 	{
@@ -251,12 +248,23 @@ class TileRender extends FlxSprite
 	@:access(game.PlayState)
 	private function drawBentSustain(pNote:Note, state:PlayState, modMgr:ModManager, pN:Int):Void
 	{
+		var hasVisibleCamera = false;
+		for (camera in cameras)
+		{
+			if (camera != null && camera.visible && camera.exists && camera.alpha > 0.0)
+			{
+				hasVisibleCamera = true;
+				break;
+			}
+		}
+		if (!hasVisibleCamera) return;
+
 		final context3D:Null<Context3D> = FlxG.stage?.context3D;
 		final parentGraphic = _frame?.parent;
 		final atlasTexture = parentGraphic?.bitmap?.getTexture(context3D);
 		final program = context3D != null ? ensureProgram(context3D) : null;
 
-		if (context3D == null || parentGraphic == null || atlasTexture == null || program == null || _frame == null)
+		if (context3D == null || parentGraphic == null || atlasTexture == null || program == null || program.__shaderProgram == null || _frame == null)
 		{
 			for (camera in cameras)
 			{
@@ -433,13 +441,13 @@ class TileRender extends FlxSprite
 
 		if (__c3dVertexBuffer == null || __c3dVertexCapacity < totalVertices)
 		{
-			if (__c3dVertexBuffer != null) __c3dVertexBuffer.dispose();
+			__c3dVertexBuffer?.dispose();
 			__c3dVertexCapacity = Std.int(Math.max(totalVertices, 128));
 			__c3dVertexBuffer = context3D.createVertexBuffer(__c3dVertexCapacity, 4, Context3DBufferUsage.DYNAMIC_DRAW);
 		}
 		if (__c3dIndexBuffer == null || __c3dIndexCapacity < totalIndices)
 		{
-			if (__c3dIndexBuffer != null) __c3dIndexBuffer.dispose();
+			__c3dIndexBuffer?.dispose();
 			__c3dIndexCapacity = Std.int(Math.max(totalIndices, 192));
 			__c3dIndexBuffer = context3D.createIndexBuffer(__c3dIndexCapacity, Context3DBufferUsage.STATIC_DRAW);
 		}
@@ -451,10 +459,6 @@ class TileRender extends FlxSprite
 		final gMult = colorTransform?.greenMultiplier ?? 1.0;
 		final bMult = colorTransform?.blueMultiplier ?? 1.0;
 		final baseAlpha = colorTransform?.alphaMultiplier ?? 1.0;
-		final rOff = (colorTransform?.redOffset ?? 0.0) / 255.0;
-		final gOff = (colorTransform?.greenOffset ?? 0.0) / 255.0;
-		final bOff = (colorTransform?.blueOffset ?? 0.0) / 255.0;
-		final aOff = (colorTransform?.alphaOffset ?? 0.0) / 255.0;
 
 		context3D.setCulling(Context3DTriangleFace.NONE);
 		context3D.setDepthTest(false, ALWAYS);
@@ -466,19 +470,19 @@ class TileRender extends FlxSprite
 
 		for (camera in cameras)
 		{
-			if (camera == null || !camera.visible || !camera.exists) continue;
+			if (camera == null || !camera.visible || !camera.exists || camera.alpha <= 0.0) continue;
 
 			final camW = Math.max(1.0, camera.width * camera.zoom);
 			final camH = Math.max(1.0, camera.height * camera.zoom);
-			context3D.setProgramConstantsFromMatrix(Context3DProgramType.VERTEX, 0,
-				buildOrthoMatrix(camW, camH, sharedMatrix3D), true);
+			buildOrthoMatrix(camW, camH, sharedMatrix3D);
 
-			context3D.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 0,
-				Vector.ofArray([rMult, gMult, bMult, baseAlpha * camera.alpha]), 1);
-			context3D.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 1,
-				Vector.ofArray([rOff, gOff, bOff, aOff]), 1);
-            context3D.setProgramConstantsFromVector(Context3DProgramType.VERTEX, 4,
-	            Vector.ofArray([0.0, 0.0, 0.0, 1.0]), 1);
+			sharedColorVec[0] = rMult;
+			sharedColorVec[1] = gMult;
+			sharedColorVec[2] = bMult;
+			sharedColorVec[3] = alpha * baseAlpha * camera.alpha;
+
+			context3D.setProgramConstantsFromMatrix(Context3DProgramType.VERTEX, 0, sharedMatrix3D, true);
+			context3D.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 0, sharedColorVec, 1);
 
 			context3D.drawTriangles(__c3dIndexBuffer, 0, totalSegs * 2);
 		}
