@@ -3,8 +3,9 @@ package game.modchart.modifiers;
 import flixel.FlxG;
 import flixel.math.FlxMath;
 import flixel.math.FlxPoint;
-import math.*;
 import game.modchart.*;
+import game.objects.*;
+import math.*;
 
 /**
  * Handles note and receptor visibility effects including:
@@ -42,7 +43,7 @@ class AlphaModifier extends NoteModifier {
         var subMods:Array<String> = [
             "noteAlpha", "alpha", "hidden", "hiddenOffset", "sudden", 
             "suddenOffset", "blink", "randomVanish", "dark", 
-            "useStealthGlow", "stealthPastReceptors"
+            "useStealthGlow", "dontUseStealthGlow", "stealthPastReceptors"
         ];
         
         // Add per-noteData variants for specific column effects
@@ -106,8 +107,6 @@ class AlphaModifier extends NoteModifier {
         return centerY + FADE_DISTANCE_Y * suddenScale + suddenOffset;
     }
 
-    // ==================== VISIBILITY CALCULATIONS ====================
-
     /**
      * Calculates overall visibility based on all alpha effects
      */
@@ -147,7 +146,7 @@ class AlphaModifier extends NoteModifier {
 
         // Apply blinking effect
         if (getSubmodValue("blink", player) != 0) {
-            var blinkFactor = MathUtil.quantize(FlxMath.fastSin(currentTime * 10), 0.3333);
+            var blinkFactor = MathUtil.quantize(Math.sin(currentTime * 10), 0.3333);
             alpha += MathUtil.scale(blinkFactor, 0, 1, -1, 0);
         }
 
@@ -181,8 +180,6 @@ class AlphaModifier extends NoteModifier {
         var alpha = MathUtil.scale(visibility, 0.5, 0, 1, 0);
         return MathUtil.clamp(alpha, 0, 1);
     }
-
-    // ==================== NOTE VISIBILITY UPDATES ====================
 
     override function updateNote(beat:Float, note:Note, pos:Vector3, player:Int) {
         var actualPlayer = note.mustPress ? 0 : 1;
@@ -232,5 +229,27 @@ class AlphaModifier extends NoteModifier {
 
         @:privateAccess
         receptor.colorSwap.daAlpha = alpha;
+    }
+
+    override function updateSplash(beat:Float, splash:NoteSplash, pos:Vector3, player:Int) {
+        var visibility = getVisibility(pos.y, player, null);
+        var alphaBase = (1 - getSubmodValue("alpha", player))
+                    * (1 - getSubmodValue('alpha${splash.noteData}', player));
+        var darkVal = getSubmodValue("dark", player) + getSubmodValue('dark${splash.noteData}', player);
+        if (darkVal != 0) alphaBase *= (1 - darkVal);
+
+        splash.colorSwap.daAlpha = visibility * alphaBase;
+    }
+
+    override function updateHoldCover(beat:Float, cover:NoteHoldCover, pos:Vector3, player:Int) {
+        if (cover.curNote == null) return;
+        
+        var visibility = getVisibility(pos.y, player, null);
+        var alphaBase = (1 - getSubmodValue("alpha", player))
+                    * (1 - getSubmodValue('alpha${cover.curNote.noteData}', player));
+        var darkVal = getSubmodValue("dark", player) + getSubmodValue('dark${cover.curNote.noteData}', player);
+        if (darkVal != 0) alphaBase *= (1 - darkVal);
+
+        cover.colorSwap.daAlpha = visibility * alphaBase;
     }
 }

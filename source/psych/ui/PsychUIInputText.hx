@@ -28,6 +28,9 @@ enum abstract FilterMode(Int) from Int from UInt to Int to UInt
 	var ONLY_ALPHANUMERIC:Int = 3;
 	var ONLY_HEXADECIMAL:Int = 4;
 	var CUSTOM_FILTER:Int = 5;
+	var ONLY_ALPHA_CYRILLIC:Int = 6;
+	var ONLY_ALPHANUMERIC_CYRILLIC:Int = 7;
+	var ONLY_CYRILLIC:Int = 8;
 }
 
 enum abstract CaseMode(Int) from Int from UInt to Int to UInt
@@ -37,7 +40,7 @@ enum abstract CaseMode(Int) from Int from UInt to Int to UInt
 	var LOWER_CASE:Int = 2;
 }
 
-class PsychUIInputText extends FlxSpriteGroup
+class PsychUIInputText extends PsychUIGroup
 {
 	@:unreflective public static final CHANGE_EVENT = "inputtext_change";
 
@@ -56,6 +59,8 @@ class PsychUIInputText extends FlxSpriteGroup
 	
 	private var _capsLockEnabled:Bool = false;
 	private var _numLockEnabled:Bool = true;
+
+	public var scrollX:Float = 0;
 
 	public var name:String;
 	public var bg:FlxSprite;
@@ -88,7 +93,7 @@ class PsychUIInputText extends FlxSpriteGroup
 		this.bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		this.behindText = new FlxSprite(1, 1).makeGraphic(1, 1, FlxColor.WHITE);
 		this.selection = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
-		this.textObj = new FlxText(1, 1, Math.max(1, wid - 2), '', size);
+		this.textObj = new FlxText(1, 1, 0, '', size);
 		this.caret = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 
 		add(this.bg);
@@ -169,9 +174,11 @@ class PsychUIInputText extends FlxSpriteGroup
 					updateCaret();
 
 				case X, C: //cut/copy selected text to clipboard
-					if(caretIndex >= 0 && selectIndex != 0 && caretIndex != selectIndex)
+					if(selectIndex >= 0 && caretIndex != selectIndex)
 					{
-						Clipboard.text = text.substring(caretIndex, selectIndex);
+						var start = Math.min(caretIndex, selectIndex);
+						var end = Math.max(caretIndex, selectIndex);
+						Clipboard.text = text.substring(Std.int(start), Std.int(end));
 						if(flxKey == X)
 							deleteSelection();
 					}
@@ -477,14 +484,20 @@ class PsychUIInputText extends FlxSpriteGroup
 				return;
 
 			default:
-				if(charCode < 1)
-					if((charCode = getAccentCharCode(_nextAccent)) < 1)
-						return;
-
-				if(lastAccent != NONE) _typeLetter(getAccentCharCode(lastAccent));
-				else if(_nextAccent != NONE) _typeLetter(getAccentCharCode(_nextAccent));
-				_typeLetter(charCode);
-				_nextAccent = NONE;
+				if (charCode > 0)
+				{
+					if (_nextAccent != NONE)
+					{
+						_typeLetter(getAccentCharCode(_nextAccent));
+						_nextAccent = NONE;
+					}
+					_typeLetter(charCode);
+				}
+				else if ((charCode = getAccentCharCode(_nextAccent)) > 0)
+				{
+					_typeLetter(charCode);
+					_nextAccent = NONE;
+				}
 		}
 		updateCaret();
 	}
@@ -662,7 +675,7 @@ class PsychUIInputText extends FlxSpriteGroup
 	function getCaretIndexAtPoint(mouseX:Float):Int
 	{
 		var textObjX:Float = textObj.getScreenPosition(camera).x;
-		var localX:Float = mouseX - textObjX + textObj.textField.scrollH;
+		var localX:Float = mouseX - textObjX + scrollX;
 		
 		var index:Int = textObj.textField.getCharIndexAtPoint(localX, textObj.textField.textHeight / 2);
 		if (index < 0) {
@@ -696,51 +709,89 @@ class PsychUIInputText extends FlxSpriteGroup
 		updateCaret();
 	}
 
-	inline public function updateCaret()
+	function updateCaret()
 	{
 		if(textObj == null || !textObj.exists) return;
-
 		var textField = textObj.textField;
 		_caretTime = 0;
-		
-		if(caret != null && caret.exists)
+
+		var caretOffset:Float = 0;
+		if(caretIndex > 0 && _boundaries.length > 0)
+		{
+			var boundaryIndex = Std.int(Math.min(_boundaries.length - 1, caretIndex - 1));
+			caretOffset = _boundaries[boundaryIndex];
+		}
+
+		final visibleWidth = behindText.width - 2;
+
+		if (caretOffset - scrollX < 0)
+		{
+			scrollX = caretOffset;
+		}
+		else if (caretOffset - scrollX > visibleWidth)
+		{
+			scrollX = caretOffset - visibleWidth;
+		}
+
+		if (textObj.width <= visibleWidth) 
+		{
+			scrollX = 0;
+		}
+
+		textObj.offset.x = scrollX;
+		if (textObj.clipRect == null) textObj.clipRect = new flixel.math.FlxRect();
+		textObj.clipRect.set(scrollX, 0, visibleWidth, textObj.height);
+		textObj.clipRect = textObj.clipRect;
+
+		if(caret?.exists)
 		{
 			caret.y = textObj.y + 2;
-			caret.x = textObj.x + 1 - textField.scrollH;
-			
-			if(caretIndex > 0 && _boundaries.length > 0)
-			{
-				var boundaryIndex = Std.int(Math.min(_boundaries.length - 1, caretIndex - 1));
-				caret.x += _boundaries[boundaryIndex];
-			}
+			caret.x = textObj.x + 1 - scrollX + caretOffset;
+
+			var caretVisibleX = Math.max(behindText.x, Math.min(behindText.x + behindText.width - 1, caret.x));
+			caret.x = caretVisibleX;
+
 			caret.visible = (_caretTime < 0.5);
 		}
 		
-		if(selection != null && selection.exists)
+		if(selection?.exists)
 		{
 			if(selectIndex != -1 && selectIndex != caretIndex)
 			{
 				selection.visible = true;
 				selection.y = textObj.y + 2;
 				
-				var startX = textObj.x + 1 - textField.scrollH;
+				var startX = textObj.x + 1 - scrollX;
 				if(selectIndex > 0 && _boundaries.length > 0)
 				{
 					var selectBoundaryIndex = Std.int(Math.min(_boundaries.length - 1, selectIndex - 1));
 					startX += _boundaries[selectBoundaryIndex];
 				}
 				
-				var endX = textObj.x + 1 - textField.scrollH;
+				var endX = textObj.x + 1 - scrollX;
 				if(caretIndex > 0 && _boundaries.length > 0)
 				{
 					var caretBoundaryIndex = Std.int(Math.min(_boundaries.length - 1, caretIndex - 1));
 					endX += _boundaries[caretBoundaryIndex];
 				}
 				
-				selection.x = Math.min(startX, endX);
-				selection.scale.x = Math.abs(endX - startX);
-				selection.scale.y = textField.textHeight;
-				selection.updateHitbox();
+				var selectionLeft = Math.min(startX, endX);
+				var selectionRight = Math.max(startX, endX);
+				
+				selectionLeft = Math.max(behindText.x, selectionLeft);
+				selectionRight = Math.min(behindText.x + behindText.width, selectionRight);
+				
+				if(selectionLeft >= selectionRight)
+				{
+					selection.visible = false;
+				}
+				else
+				{
+					selection.x = selectionLeft;
+					selection.scale.x = selectionRight - selectionLeft;
+					selection.scale.y = textField.textHeight;
+					selection.updateHitbox();
+				}
 				
 				textObj.removeFormat(selectedFormat);
 				var start = Math.min(selectIndex, caretIndex);
@@ -806,7 +857,7 @@ class PsychUIInputText extends FlxSpriteGroup
 
 	function set_fieldWidth(v:Int)
 	{
-		textObj.fieldWidth = Math.max(1, v - 2);
+		textObj.fieldWidth = 0;
 		textObj.textField.selectable = false;
 		textObj.textField.wordWrap = false;
 		textObj.textField.multiline = false;
@@ -834,25 +885,39 @@ class PsychUIInputText extends FlxSpriteGroup
 	var _boundaries:Array<Float> = [];
 	function set_text(v:String)
 	{
-		for (i in 0..._boundaries.length) _boundaries.pop();
+		if (_boundaries.length > 0) _boundaries.splice(0, _boundaries.length);
 		v = filter(v);
 
-		textObj.text = '';
-		if(v != null && v.length > 0)
+		if (v != null && v.length > 0)
 		{
-			if(v.length > 1)
-				for (i in 0...v.length)
-				{
-					var toPrint:String = v.substr(i, 1);
-					if(toPrint == '\n') toPrint = ' ';
-					textObj.textField.appendText(!passwordMask ? toPrint : '*');
-					_boundaries.push(textObj.textField.textWidth);
-				}
+			var display:String;
+			if (passwordMask)
+			{
+				var buf = new StringBuf();
+				for (_ in 0...v.length) buf.add('*');
+				display = buf.toString();
+			}
+			else if (v.indexOf('\n') >= 0)
+			{
+				display = v.split('\n').join(' ');
+			}
 			else
 			{
-				textObj.text = !passwordMask ? v : '*';
-				_boundaries.push(textObj.textField.textWidth);
+				display = v;
 			}
+
+			textObj.text = display;
+			final tf = textObj.textField;
+			final fullWidth = tf.textWidth;
+			for (i in 0...display.length)
+			{
+				final bounds = tf.getCharBoundaries(i);
+				_boundaries.push(bounds != null ? bounds.right : fullWidth);
+			}
+		}
+		else
+		{
+			textObj.text = '';
 		}
 		text = v;
 		updateCaret();
@@ -955,6 +1020,12 @@ class PsychUIInputText extends FlxSpriteGroup
 					pattern = ~/[^a-fA-F0-9]*/g;
 				case CUSTOM_FILTER:
 					pattern = customFilterPattern;
+				case ONLY_ALPHA_CYRILLIC:
+					pattern = ~/[^a-zA-Zа-яА-ЯёЁ]*/g;
+				case ONLY_ALPHANUMERIC_CYRILLIC:
+					pattern = ~/[^a-zA-Zа-яА-ЯёЁ0-9]*/g;
+				case ONLY_CYRILLIC:
+					pattern = ~/[^а-яА-ЯёЁ]*/g;
 				default:
 					throw new openfl.errors.Error("PsychUIInputText: Unknown filterMode (" + filterMode + ")");
 			}

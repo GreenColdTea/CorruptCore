@@ -10,15 +10,20 @@ import math.Vector3;
 import game.modchart.Modifier.ModifierType;
 import game.modchart.modifiers.*;
 import game.modchart.events.*;
+import game.objects.*;
 
 /**
  * Handles chart modifiers on gameplay elements
  * Combines concepts from Schmovin', Andromeda, and custom modifier systems
+ * 
+ * @author NebulaTheZorua
+ * @modified by JustX
  */
 class ModManager {
     private var state:PlayState;
+
+    public var activeModInstances:Array<Array<Modifier>> = [[], []];
     
-    // Modifier storage
     public var notemodRegister:Map<String, Modifier> = [];
     public var miscmodRegister:Map<String, Modifier> = [];
     public var register:Map<String, Modifier> = [];
@@ -30,7 +35,7 @@ class ModManager {
     public var receptors:Array<Array<StrumNote>> = [];
     public var timeline:EventTimeline = new EventTimeline();
 
-    @:deprecated("Use notemodRegister and miscmodRegister instead")
+    @:deprecated("registerByType is deprecated. Use notemodRegister and miscmodRegister instead")
     public var registerByType:Map<ModifierType, Map<String, Modifier>> = [
         NOTE_MOD => [],
         MISC_MOD => []
@@ -44,18 +49,18 @@ class ModManager {
      * Registers all default modifiers used in the game
      */
     public function registerDefaultModifiers() {
-        var defaultModifiers:Array<Any> = [
+        var defaultModifiers:Array<Class<Any>> = [
             FlipModifier, ReverseModifier, InvertModifier, 
             DrunkModifier, BeatModifier, AlphaModifier, 
             ScaleModifier, ConfusionModifier, OpponentModifier, 
-            TransformModifier, InfinitePathModifier, PerspectiveModifier
+            TransformModifier, InfinitePathModifier, PerspectiveModifier,
+            AccelModifier, XModifier, TornadoModifier, ZigZagModifier,
+            SquareModifier, SpiralModifier, SkewModifier
         ];
         
-        for (modClass in defaultModifiers) {
+        for (modClass in defaultModifiers)
             quickRegister(Type.createInstance(modClass, [this]));
-        }
 
-        // Special case modifiers with custom parameters
         quickRegister(new RotateModifier(this));
         quickRegister(new RotateModifier(this, 'center', new Vector3(
             (FlxG.width / 2) - (Note.swagWidth / 2), 
@@ -66,6 +71,9 @@ class ModManager {
         // Note spawn time conf
         quickRegister(new SubModifier("noteSpawnTime", this));
         setValue("noteSpawnTime", 1250);
+        setValue("xmod", 1);
+	    for(i in 0...4)
+		    setValue('xmod$i', 1);
     }
 
     /**
@@ -132,16 +140,27 @@ class ModManager {
             for (playerNum in 0...2) {
                 setValue(modName, value, playerNum);
             }
-        } else {
-            var modifier = register.get(modName);
-            var parentMod = modifier.parent ?? modifier;
-            var parentName = parentMod.getName();
-
-            activeMods[player] ??= [];
-            modifier.setValue(value, player);
-
-            updateActiveModifiersList(modName, parentName, value, player, modifier, parentMod);
+            return;
         }
+
+        var modifier = register.get(modName);
+        if (modifier == null) {
+            trace('Warning: Modifier "$modName" not found in register');
+            return;
+        }
+        
+        var parentMod = modifier?.parent ?? modifier;
+        if (parentMod == null) {
+            trace('Warning: Parent modifier for "$modName" is null');
+            return;
+        }
+        
+        var parentName = parentMod.getName();
+
+        activeMods[player] ??= [];
+        modifier.setValue(value, player);
+
+        updateActiveModifiersList(modName, parentName, value, player, modifier, parentMod);
     }
 
     /**
@@ -155,21 +174,24 @@ class ModManager {
         modifier:Modifier, 
         parentMod:Modifier
     ) {
-        var shouldExecute = parentMod.shouldExecute(player, value);
+        final shouldExecute = parentMod.shouldExecute(player, value);
         
         if (!activeMods[player].contains(parentName) && shouldExecute) {
-            // Add modifier and its parent to active list
             if (modifier.getName() != parentName) {
                 activeMods[player].push(modifier.getName());
             }
             activeMods[player].push(parentName);
         } else if (!shouldExecute) {
-            // Remove modifier from active list
             removeModifierFromActiveList(modName, parentName, player, modifier, parentMod);
         }
 
-        // Maintain execution order
         activeMods[player].sort((a, b) -> Std.int(register.get(a).getOrder() - register.get(b).getOrder()));
+
+        activeModInstances[player] = [];
+        for (name in activeMods[player]) {
+            final mod = notemodRegister.get(name);
+            if (mod != null) activeModInstances[player].push(mod);
+        }
     }
 
     /**
@@ -229,33 +251,36 @@ class ModManager {
      * Updates visual properties of game objects based on active modifiers
      */
     public function updateObject(beat:Float, obj:FlxSprite, position:Vector3, player:Int) {
-        for (modName in activeMods[player]) {
-            var modifier = notemodRegister.get(modName);
-            
-            if (modifier == null || !obj.active) continue;
+        if (!obj.active) return;
 
+        for (modifier in activeModInstances[player]) {
             if (Std.isOfType(obj, Note)) {
-                var note:Note = cast obj;
-                modifier.updateNote(beat, note, position, player);
+                modifier.updateNote(beat, cast obj, position, player);
             } else if (Std.isOfType(obj, StrumNote)) {
-                var strum:StrumNote = cast obj;
-                modifier.updateReceptor(beat, strum, position, player);
+                modifier.updateReceptor(beat, cast obj, position, player);
+            } else if (Std.isOfType(obj, NoteSplash)) {
+                modifier.updateSplash(beat, cast obj, position, player);
+            } else if (Std.isOfType(obj, NoteHoldCover)) {
+                modifier.updateHoldCover(beat, cast obj, position, player);
             }
         }
 
-        // Update object properties after modifier applications
         if (Std.isOfType(obj, Note)) {
             obj.updateHitbox();
-        }
-        
-        obj.centerOrigin();
-        obj.centerOffsets();
-
-        // Apply type-specific offsets for notes
-        if (Std.isOfType(obj, Note)) {
+            obj.centerOrigin();
+            obj.centerOffsets();
+            
             var note:Note = cast obj;
             note.offset.x += note.typeOffsetX;
             note.offset.y += note.typeOffsetY;
+
+            if (!note.isSustainNote && note.defScale != null) {
+                note.offset.x -= (note.frameWidth * Math.abs(note.defScale.x) - note.width) * 0.5;
+                note.offset.y -= (note.frameHeight * Math.abs(note.defScale.y) - note.height) * 0.5;
+            }
+        } else if (Std.isOfType(obj, StrumNote)) {
+            obj.centerOrigin();
+            obj.centerOffsets();
         }
     }
 
@@ -263,29 +288,27 @@ class ModManager {
      * Gets the base X position for a note based on direction and player
      */
     public function getBaseX(direction:Int, player:Int):Float {
-        var baseX:Float = PlayState.STRUM_X_MIDDLESCROLL + Note.swagWidth * direction;
+        final keyCount:Int = receptors[player]?.length ?? 4;
+        final totalWidth = Note.swagWidth * keyCount;
+        final screenCenter = FlxG.width / 2;
         
+        var baseX:Float = 0;
         if (ClientPrefs.middleScroll) {
             if (player == 1) { // opponent strums
-                baseX += 360;
-                if (direction > 1) {
+                baseX = screenCenter - (totalWidth / 2) + (Note.swagWidth * direction);
+                baseX -= 360;
+
+                if (direction > (keyCount / 2 - 1))
                     baseX += FlxG.width / 2 + 25;
-                }
             } else { // player strums
-                var totalWidth = Note.swagWidth * 4;
-                var screenCenter = FlxG.width / 2;
-                baseX = screenCenter - totalWidth / 2 + Note.swagWidth * direction;
+                baseX = screenCenter - (totalWidth / 2) + (Note.swagWidth * direction);
             }
         } else {
-            baseX = (FlxG.width / 2) - Note.swagWidth - 54 + Note.swagWidth * direction;
-            
-            switch (player) {
-                case 0: // player strums
-                    baseX += FlxG.width / 2 - Note.swagWidth * 2 - 100;
-                case 1: // opponent strums
-                    baseX -= FlxG.width / 2 - Note.swagWidth * 2 - 100;
-            }
-            baseX -= 56;
+            final offset = (screenCenter / 2) - (totalWidth / 2);
+            baseX = offset + (Note.swagWidth * direction);
+
+            if (player == 0)
+                baseX += screenCenter;
         }
         
         return baseX;
@@ -294,8 +317,8 @@ class ModManager {
     /**
      * Calculates visual position based on song timing
      */
-    inline public function getVisPos(songPos:Float = 0, strumTime:Float = 0, songSpeed:Float = 1):Float {
-        return -(0.45 * (songPos - strumTime) * songSpeed);
+    inline public function getVisPos(songPos:Float = 0, strumTime:Float = 0, songSpeed:Float = 1, multSpeed:Float = 1):Float {
+        return -(0.45 * (songPos - strumTime) * songSpeed * multSpeed);
     }
 
     /**
@@ -317,18 +340,12 @@ class ModManager {
 
         if (!obj.active) return position;
 
-        // Start with base position
         position.x = getBaseX(data, player);
         position.y = 50 + diff;
         position.z = 0;
 
-        // Apply all active modifiers
-        for (modName in activeMods[player]) {
-            if (exclusions.contains(modName)) continue;
-            
-            var modifier = notemodRegister.get(modName);
-            if (modifier == null || !obj.active) continue;
-            
+        for (modifier in activeModInstances[player]) {
+            if (exclusions.contains(modifier.getName())) continue;
             position = modifier.getPos(time, diff, tDiff, beat, position, data, player, obj);
         }
         

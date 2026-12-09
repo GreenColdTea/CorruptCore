@@ -8,19 +8,31 @@ import math.Vector3;
 
 using StringTools;
 
-class StrumNote extends FlxSprite
+class StrumNote extends flixel.addons.effects.FlxSkewedSprite
 {
 	public var vec3Cache:Vector3 = new Vector3(1, 1); // for vector3 operations in modchart code
 	public var defScale:FlxPoint = FlxPoint.get(); // for modcharts to keep the scaling
 
 	public var noteData:Int = 0;
 	public var resetAnim:Float = 0;
-	public var direction:Float = 90; //plan on doing scroll directions soon -bb
+	public var direction(default, set):Float;//plan on doing scroll directions soon -bb
 	public var downScroll:Bool = false; //plan on doing scroll directions soon -bb
 	public var sustainReduce:Bool = true;
 	
 	private var player:Int;
 	private var colorSwap:ColorSwap;
+
+	private var _dirSin:Float;
+	private var _dirCos:Float;
+
+	private function set_direction(_fDir:Float):Float
+	{
+		// 0.01745329251 = Math.PI / 180
+		_dirSin = Math.sin(_fDir * 0.01745329251);
+		_dirCos = Math.cos(_fDir * 0.01745329251);
+
+		return direction = _fDir;
+	}
 	
 	public var texture(default, set):String = null;
 	private function set_texture(value:String):String {
@@ -32,6 +44,8 @@ class StrumNote extends FlxSprite
 	}
 
 	public function new(x:Float, y:Float, leData:Int, player:Int) {
+		direction = 90;
+		
 		animation = new PsychAnimationController(this);
 		
 		colorSwap = new ColorSwap();
@@ -42,7 +56,7 @@ class StrumNote extends FlxSprite
 		super(x, y);
 
 		var skin:String = 'NOTE_assets';
-		if(PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
+		if(PlayState.SONG?.arrowSkin?.length > 1) skin = PlayState.SONG.arrowSkin;
 		texture = skin; //Load texture and anims
 
 		scrollFactor.set();
@@ -95,7 +109,6 @@ class StrumNote extends FlxSprite
 			animation.addByPrefix('purple', 'arrowLEFT');
 			animation.addByPrefix('red', 'arrowRIGHT');
 
-			antialiasing = ClientPrefs.globalAntialiasing;
 			setGraphicSize(Std.int(width * 0.7));
 
 			switch (Math.abs(noteData) % 4)

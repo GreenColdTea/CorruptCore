@@ -49,7 +49,7 @@ class ConfusionModifier extends NoteModifier {
      * @param beat Current beat with decimal precision
      * @param note The note to update
      * @param pos Current position vector
-     * @param player Player index (0 = BF, 1 = Dad, -1 = Both)
+     * @param player Player index (0 = Player, 1 = Opponent, -1 = Both)
      */
     override function updateNote(beat:Float, note:Note, pos:Vector3, player:Int) {
         if (!note.isSustainNote) {
@@ -68,8 +68,8 @@ class ConfusionModifier extends NoteModifier {
      */
     private function calculateNoteAngle(note:Note, player:Int):Float {
         var baseConfusion = getValue(player);                           // Global confusion intensity
-        var columnConfusion = getSubmodValue('confusion${note.noteData}', player); // Column-specific confusion
-        var noteAngle = getSubmodValue('note${note.noteData}Angle', player);       // Note-specific angle offset
+        var columnConfusion:Float = getSubmodValue('confusion${note.noteData}', player); // Column-specific confusion
+        var noteAngle:Float = getSubmodValue('note${note.noteData}Angle', player);       // Note-specific angle offset
         
         return baseConfusion + columnConfusion + noteAngle;
     }
@@ -81,7 +81,7 @@ class ConfusionModifier extends NoteModifier {
      * @param beat Current beat with decimal precision
      * @param receptor The strum note receptor to update
      * @param pos Current position vector
-     * @param player Player index (0 = BF, 1 = Dad, -1 = Both)
+     * @param player Player index (0 = Player, 1 = Opponent, -1 = Both)
      */
     override function updateReceptor(beat:Float, receptor:StrumNote, pos:Vector3, player:Int) {
         var totalAngle = calculateReceptorAngle(receptor, player);
@@ -93,9 +93,9 @@ class ConfusionModifier extends NoteModifier {
      * Combines global, per-column, and receptor-specific angle modifiers
      */
     private function calculateReceptorAngle(receptor:StrumNote, player:Int):Float {
-        var baseConfusion = getValue(player);                                    // Global confusion intensity
-        var columnConfusion = getSubmodValue('confusion${receptor.noteData}', player); // Column-specific confusion
-        var receptorAngle = getSubmodValue('receptor${receptor.noteData}Angle', player); // Receptor-specific angle offset
+        var baseConfusion:Float = getValue(player);                                    // Global confusion intensity
+        var columnConfusion:Float = getSubmodValue('confusion${receptor.noteData}', player); // Column-specific confusion
+        var receptorAngle:Float = getSubmodValue('receptor${receptor.noteData}Angle', player); // Receptor-specific angle offset
         
         return baseConfusion + columnConfusion + receptorAngle;
     }

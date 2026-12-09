@@ -30,7 +30,7 @@ class InfinitePathModifier extends PathModifier {
      */
     override function getPath():Array<Array<Vector3>> {
         var infinitePath:Array<Array<Vector3>> = [[], [], [], []];
-        var angleStep:Int = 15; // Degrees between each path point
+        var angleStep:Int = 2; // Degrees between each path point
         
         // Generate path points from 0 to 360 degrees
         var currentAngle:Int = 0;
@@ -39,7 +39,7 @@ class InfinitePathModifier extends PathModifier {
             
             // All note columns share the same path shape
             for (noteData in 0...infinitePath.length) {
-                infinitePath[noteData].push(pathPoint);
+                infinitePath[noteData].push(new Vector3(pathPoint.x, pathPoint.y, pathPoint.z));
             }
             
             currentAngle += angleStep;
@@ -65,9 +65,17 @@ class InfinitePathModifier extends PathModifier {
         var screenCenterX = FlxG.width / 2;
         var screenCenterY = FlxG.height / 2;
         
-        var x = screenCenterX + FlxMath.fastSin(radians) * scaleFactor;
-        var y = screenCenterY + (FlxMath.fastSin(radians) * FlxMath.fastCos(radians)) * scaleFactor;
+        var x = screenCenterX + Math.sin(radians) * scaleFactor;
+        var y = screenCenterY + (Math.sin(radians) * Math.cos(radians)) * scaleFactor;
         
         return new Vector3(x, y, 0);
+    }
+
+    override function getPos(time:Float, visualDiff:Float, timeDiff:Float, beat:Float, pos:Vector3, data:Int, player:Int, obj:FlxSprite):Vector3 {
+        var safeVisualDiff:Float = visualDiff;
+        if (safeVisualDiff < 0)
+            safeVisualDiff = 0;
+        
+        return super.getPos(time, safeVisualDiff, Math.max(0, timeDiff), beat, pos, data, player, obj);
     }
 }

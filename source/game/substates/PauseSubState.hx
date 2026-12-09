@@ -16,6 +16,7 @@ import flixel.FlxCamera;
 import flixel.util.FlxStringUtil;
 import game.states.options.OptionsState;
 
+@:access(game.PlayState)
 class PauseSubState extends MusicBeatSubstate
 {
 	var grpMenuShit:FlxTypedGroup<Alphabet>;
@@ -67,12 +68,8 @@ class PauseSubState extends MusicBeatSubstate
 
 
 		pauseMusic = new FlxSound();
-		if(songName != null) {
-			pauseMusic.loadEmbedded(Paths.music(songName), true, true);
-		} else if (songName != 'None') {
-			pauseMusic.loadEmbedded(Paths.music(Paths.formatToSongPath(ClientPrefs.pauseMusic)), true, true);
-		}
-		pauseMusic.volume = 0;
+		if(songName != null) pauseMusic.load(Paths.music(songName)).setup(0, true, false);
+		else if (songName != 'None') pauseMusic.load(Paths.music(SongUtil.formatToSongPath(ClientPrefs.pauseMusic))).setup(0, true, false);
 		pauseMusic.play(false, FlxG.random.int(0, Std.int(pauseMusic.length / 2)));
 
 		FlxG.sound.list.add(pauseMusic);
@@ -255,6 +252,7 @@ class PauseSubState extends MusicBeatSubstate
 						{
 							PlayState.instance.clearNotesBefore(curTime);
 							PlayState.instance.setSongTime(curTime);
+							PlayState.instance.currentUnspawnIndex = 0;
 						}
 						close();
 					}
@@ -265,7 +263,7 @@ class PauseSubState extends MusicBeatSubstate
 					FlxG.switchState(() -> new OptionsState());
 					if (ClientPrefs.pauseMusic != "None")
 					{
-						FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.pauseMusic)), pauseMusic.volume);
+						FlxG.sound.playMusic(Paths.music(SongUtil.formatToSongPath(ClientPrefs.pauseMusic)), pauseMusic.volume);
 						FlxTween.tween(FlxG.sound.music, {volume: 1}, 0.8);
 						FlxG.sound.music.time = pauseMusic.time;
 					}
@@ -283,14 +281,13 @@ class PauseSubState extends MusicBeatSubstate
 					PlayState.deathCounter = 0;
 					PlayState.seenCutscene = false;
 
+					PlayState.cancelMusicFadeTween();
 					WeekData.loadTheFirstEnabledMod();
 					if(PlayState.isStoryMode) {
 						FlxG.switchState(() -> new StoryMenuState());
 					} else {
 						FlxG.switchState(() -> new FreeplayState());
 					}
-					PlayState.cancelMusicFadeTween();
-					FlxG.sound.playMusic(Paths.music('freakyMenu'));
 					PlayState.changedDifficulty = false;
 					PlayState.chartingMode = false;
 			}

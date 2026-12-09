@@ -1,9 +1,7 @@
 package game.scripting;
 
 import flixel.FlxG;
-#if sys
-import sys.FileSystem;
-#end
+import game.backend.utils.FileUtil;
 using StringTools;
 using Lambda;
 
@@ -13,90 +11,40 @@ class HScriptGlobal {
     public static var stateRedirectMap:Map<String, Bool> = new Map();
     
     public static function addGlobalScript() {
-        var scriptContent:String = null;
         var scriptPath:String = null;
         
-        #if sys
-        var foldersToCheck:Array<String> = [Paths.getPreloadPath('scripts/') #if MODS_ALLOWED , Mods.getModPath('scripts/') #end];
+        final foldersToCheck:Array<String> = [Paths.getPreloadPath('data/')];
+        
         #if MODS_ALLOWED
-        if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) 
-            foldersToCheck.insert(0, Mods.getModPath('${Mods.currentModDirectory}/scripts/'));
-        for(mod in Mods.getGlobalMods()) 
-            foldersToCheck.insert(0, Mods.getModPath('$mod/scripts/states/'));
+        foldersToCheck.insert(0, Mods.getModPath('data/'));
+        
+        if(Mods.currentModDirectory?.length > 0)
+            foldersToCheck.insert(0, Mods.getModPath('${Mods.currentModDirectory}/data/'));
+        
+        for(mod in Mods.getGlobalMods())
+            foldersToCheck.insert(0, Mods.getModPath('$mod/data/'));
         #end
         
         for (folder in foldersToCheck) {
-            if(FileSystem.exists(folder)) {
-                for (file in FileSystem.readDirectory(folder)) {
-                    #if HSCRIPT_ALLOWED
-                    if (file.endsWith('Global.hx') || file.endsWith('global.hx')) {
-                        scriptPath = folder + file;
-                        break;
-                    }
-                    #end
-                }
-                if (scriptPath != null) break;
-            }
-        }
-        #else
-        var resourceNames = haxe.Resource.listNames();
-        for (name in resourceNames) {
-            if (name.endsWith('_global_hx') || name.endsWith('_Global_hx')) {
-                scriptContent = haxe.Resource.getString(name);
-                scriptPath = "resource:" + name;
-                break;
-            }
-        }
-        #end
-        
-        if (scriptPath != null || scriptContent != null) {
-            #if sys
-            globalScript = new FunkinHScript(scriptPath);
-            #else
-            globalScript = createScriptFromContent(scriptContent, scriptPath);
-            #end
+            var possiblePaths:Array<String> = [];
             
+            for (ext in Paths.HSCRIPT_EXTS) {
+                possiblePaths.push(haxe.io.Path.join([folder, "Global." + ext]));
+                possiblePaths.push(haxe.io.Path.join([folder, "global." + ext]));
+            }
+            
+            scriptPath = possiblePaths.find(path -> FileUtil.exists(path));
+            
+            if (scriptPath != null) break;
+        }
+
+        if (scriptPath != null) {
+            globalScript = new FunkinHScript(scriptPath);
             globalScriptActive = true;            
             setupGlobalScriptEvents();
-
             globalScript?.call("onCreatePost", []);
         }
     }
-    
-    #if !sys
-    private static function createScriptFromContent(content:String, path:String):FunkinHScript {
-        var script = Type.createEmptyInstance(FunkinHScript);
-        script.scriptName = path;
-        script.active = true;
-        
-        script.set("FlxG", flixel.FlxG);
-        script.set("Paths", game.Paths);
-        script.set("CoolUtil", game.backend.utils.CoolUtil);
-        
-        try {
-            var executeMethod = Reflect.field(script, "execute");
-            if (executeMethod != null) {
-                Reflect.callMethod(script, executeMethod, [content, false]);
-            } else {
-                var parser = new HScriptParser();
-                parser.allowAll();
-                parser.preprocesorValues = FunkinHScript.getHScriptPreprocessors();
-
-                var ruleScript = new rulescript.RuleScript(new RuleScriptInterpEx(), parser);
-                ruleScript.execute(content);
-                
-                for (key in ruleScript.variables.keys()) {
-                    script.set(key, ruleScript.variables.get(key));
-                }
-            }
-        } catch (e:Dynamic) {
-            trace('Failed to execute global script: ${e.message}');
-            return null;
-        }
-        
-        return script;
-    }
-    #end
     
     private static function setupGlobalScriptEvents():Void {
         FlxG.signals.postGameStart.add(() -> globalScript?.call("onGameStart", []));
@@ -116,15 +64,15 @@ class HScriptGlobal {
     
     public static function setSoftcodedState(stateClassName:String, value:Bool):Void {
         #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-        if (globalScriptActive && globalScript != null) {
+        stateRedirectMap.set(stateClassName, value);
+        
+        if (globalScriptActive && globalScript != null)
             callGlobalScript("setSoftcodedState", [stateClassName, value]);
-        }
         #end
     }
     
     public static function callGlobalScript(callback:String, args:Array<Dynamic>):Dynamic {
-        if(globalScriptActive) return globalScript?.call(callback, args);
-        return null;
+        return globalScriptActive ? globalScript?.call(callback, args) : null;
     }
     
     public static function destroyModScript() {

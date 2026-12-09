@@ -60,6 +60,8 @@ class Highscore
 			setScore(daSong, score);
 			if(rating >= 0) setRating(daSong, rating);
 		}
+
+		//trace(song, score, diff, rating);
 	}
 
 	public static function saveWeekScore(week:String, score:Int = 0, ?diff:Int = 0):Void
@@ -103,7 +105,7 @@ class Highscore
 
 	public static function formatSong(song:String, diff:Int):String
 	{
-		return Paths.formatToSongPath(song) + CoolUtil.getDifficultyFilePath(diff);
+		return SongUtil.formatToSongPath(song) + CoolUtil.getDifficultyFilePath(diff);
 	}
 
 	public static function getScore(song:String, diff:Int):Int

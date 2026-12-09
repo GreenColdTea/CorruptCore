@@ -11,25 +11,20 @@ import game.stages.*;
 
 import game.objects.Alphabet;
 import game.objects.AttachedSprite;
-import game.objects.CustomFadeTransition;
 import game.objects.BGSprite;
+
+import game.scripting.ScriptResult;
 
 import game.stages.backend.BaseStage;
 
 import game.states.backend.MusicBeatState;
 import game.substates.backend.MusicBeatSubstate;
 
+import game.backend.animation.PsychAnimationController;
 import game.backend.system.Mods;
-
-import flixel.animation.PsychAnimationController;
 
 #if flxsoundfilters
 import flixel.sound.filters.*;
-#end
-
-// that too
-#if mobile
-import game.backend.mobile.*;
 #end
 
 import game.shaders.*;

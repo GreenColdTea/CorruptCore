@@ -25,17 +25,19 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	public function new(x:Float, y:Float, list:Array<String>, callback:Int->String->Void, ?width:Float = 100)
 	{
 		super(x, y);
-		if(list == null) list = [];
+		
+		list ??= [];
 
 		_itemWidth = width - 2;
 		setGraphicSize(width, 20);
 		updateHitbox();
 		textObj.y += 2;
 
-		button = new FlxSprite(behindText.width + 1, 0).loadGraphic(Paths.image('dropdown_button', 'psych-ui'), true, 20, 20);
+		button = new FlxSprite(behindText.width + 1, 0).loadGraphic(Paths.image('dropdown_button', 'psych-ui').bitmap, true, 20, 20);
 		button.animation.add('normal', [0], false);
 		button.animation.add('pressed', [1], false);
 		button.animation.play('normal', true);
+		button.antialiasing = false;
 		add(button);
 
 		onSelect = callback;
@@ -93,21 +95,22 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	public var curScroll:Int = 0;
 	override function update(elapsed:Float)
 	{
-		var lastFocus = PsychUIInputText.focusOn;
+		final lastFocus = PsychUIInputText.focusOn;
+
 		super.update(elapsed);
 		
-		var isOverButton = FlxG.mouse.overlaps(button, camera);
-		var isOverField = FlxG.mouse.overlaps(behindText, camera);
+		final isOverButton = FlxG.mouse.overlaps(button, camera);
+		final isOverField = FlxG.mouse.overlaps(behindText, camera);
 		
 		if ((isOverButton || isOverField) && !_isHovered)
 		{
-			if (flixel.FlxG.mouse.useSystemCursor) 
+			if (FlxG.mouse.useSystemCursor) 
 				Mouse.cursor = MouseCursor.BUTTON;
 			_isHovered = true;
 		}
 		else if (!isOverButton && !isOverField && _isHovered)
 		{
-			if (flixel.FlxG.mouse.useSystemCursor) 
+			if (FlxG.mouse.useSystemCursor) 
 				Mouse.cursor = MouseCursor.AUTO;
 			_isHovered = false;
 		}
@@ -133,7 +136,7 @@ class PsychUIDropDownMenu extends PsychUIInputText
 		}
 		else if(PsychUIInputText.focusOn == this)
 		{
-			var wheel:Int = FlxG.mouse.wheel;
+			var wheel:Int = Math.round(FlxG.mouse.deltaWheel.y);
 			if(FlxG.keys.justPressed.UP) wheel++;
 			if(FlxG.keys.justPressed.DOWN) wheel--;
 			if(wheel != 0) showDropDown(true, curScroll - wheel, _curFilter);
@@ -142,7 +145,7 @@ class PsychUIDropDownMenu extends PsychUIInputText
 
 	override public function destroy()
 	{
-		if (_isHovered && flixel.FlxG.mouse.useSystemCursor)
+		if (_isHovered && FlxG.mouse.useSystemCursor)
 			Mouse.cursor = MouseCursor.AUTO;
 		
 		super.destroy();
@@ -152,7 +155,7 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	{
 		if(FlxG.mouse.justPressed)
 		{
-			for (item in _items) //extra update to fix a little bug where it wouldnt click on any option if another input text was behind the drop down
+			for (item in _items)
 				if(item != null && item.active && item.visible)
 					item.update(0);
 		}
@@ -222,15 +225,17 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	inline function addOption(option:String)
 	{
 		@:bypassAccessor list.push(option);
-		var curID:Int = list.length - 1;
-		var item:PsychUIDropDownItem = cast recycle(PsychUIDropDownItem, () -> new PsychUIDropDownItem(1, 1, this._itemWidth), true);
+		final curID:Int = list.length - 1;
+		
+		final item:PsychUIDropDownItem = new PsychUIDropDownItem(0, 0, this._itemWidth);
 		item.cameras = cameras;
 		item.label = option;
 		item.visible = item.active = false;
 		item.onClick = function() clickedOn(curID, option);
 		item.forceNextUpdate = true;
+		
 		_items.push(item);
-		insert(1, item);
+		insert(1, item); 
 	}
 
 	function set_list(v:Array<String>)
@@ -239,7 +244,10 @@ class PsychUIDropDownMenu extends PsychUIInputText
 		showDropDown(false);
 
 		for (item in _items)
-			item.kill();
+		{
+			remove(item, true);
+			item.destroy();
+		}
 
 		_items = [];
 		list = [];
@@ -251,7 +259,7 @@ class PsychUIDropDownMenu extends PsychUIInputText
 	}
 }
 
-class PsychUIDropDownItem extends FlxSpriteGroup
+class PsychUIDropDownItem extends PsychUIGroup
 {
 	public var hoverStyle:UIStyleData = {
 		bgColor: 0xFF0066FF,
@@ -266,6 +274,7 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 
 	public var bg:FlxSprite;
 	public var text:FlxText;
+	public var line:FlxSprite;
 	
 	private var _isHovered:Bool = false;
 
@@ -273,7 +282,7 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 	{
 		super(x, y);
 
-		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
+		bg = new FlxSprite(0, 0).makeGraphic(1, 1, FlxColor.WHITE);
 		bg.setGraphicSize(width, 20);
 		bg.updateHitbox();
 		add(bg);
@@ -281,6 +290,9 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 		text = new FlxText(0, 0, width, 8);
 		text.color = FlxColor.BLACK;
 		add(text);
+
+		line = new FlxSprite(0, 0).makeGraphic(Std.int(width), 1, 0xFFCCCCCC);
+		add(line);
 	}
 
 	public var onClick:Void->Void;
@@ -289,40 +301,43 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 	{
 		super.update(elapsed);
 		
-		var overlapped:Bool = (FlxG.mouse.overlaps(bg, camera));
+		final overlapped:Bool = (FlxG.mouse.overlaps(bg, camera));
 
 		if (overlapped && !_isHovered)
 		{
-			if (flixel.FlxG.mouse.useSystemCursor) 
+			if (FlxG.mouse.useSystemCursor) 
 				Mouse.cursor = MouseCursor.BUTTON;
 			_isHovered = true;
 		}
 		else if (!overlapped && _isHovered)
 		{
-			if (flixel.FlxG.mouse.useSystemCursor) 
+			if (FlxG.mouse.useSystemCursor) 
 				Mouse.cursor = MouseCursor.AUTO;
 			_isHovered = false;
 		}
 
 		if(FlxG.mouse.justMoved || FlxG.mouse.justPressed || forceNextUpdate)
 		{
-			var style = overlapped ? hoverStyle : normalStyle;
+			final style = overlapped ? hoverStyle : normalStyle;
 			bg.color = style.bgColor;
 			text.color = style.textColor;
 			bg.alpha = style.bgAlpha;
 			forceNextUpdate = false;
 
-			if(overlapped && FlxG.mouse.justPressed)
+			if(overlapped && FlxG.mouse.justPressed && onClick != null)
 				onClick();
 		}
 		
 		text.x = bg.x;
 		text.y = bg.y + bg.height/2 - text.height/2;
+
+		line.x = bg.x;
+		line.y = bg.y + bg.height - 1;
 	}
 
 	override public function destroy()
 	{
-		if (_isHovered && flixel.FlxG.mouse.useSystemCursor)
+		if (_isHovered && FlxG.mouse.useSystemCursor)
 			Mouse.cursor = MouseCursor.AUTO;
 		
 		super.destroy();

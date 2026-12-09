@@ -61,16 +61,16 @@ class FunkinSoundTray extends FlxSoundTray
         removeChildren();
 
         /**The sound used when increasing the volume.**/
-        volumeUpSound = "assets/sounds/volup";
+        volumeUpSound = "assets/sounds/volup.ogg";
 
         /**The sound used when decreasing the volume.**/
-        volumeDownSound = 'assets/sounds/voldown';
+        volumeDownSound = 'assets/sounds/voldown.ogg';
 
         // Cache sounds if not silent
         if (!silent)
         {
-            FlxG.sound.cache('$volumeUpSound.ogg');
-            FlxG.sound.cache('$volumeDownSound.ogg');
+            FlxG.sound.cache('$volumeUpSound');
+            FlxG.sound.cache('$volumeDownSound');
         }
 
         visible = false;
@@ -344,7 +344,7 @@ class FunkinSoundTray extends FlxSoundTray
         {
             try
             {
-                var sound = FlxAssets.getSoundAddExtension(up ? volumeUpSound : volumeDownSound);
+                var sound = FlxG.assets.getSound(Std.string(up ? volumeUpSound : volumeDownSound), true);
                 if (sound != null)
                     FlxG.sound.play(sound);
             }
@@ -359,24 +359,18 @@ class FunkinSoundTray extends FlxSoundTray
         visible = true;
         active = true;
         
-        var globalVolume:Int = Math.round(FlxG.sound.volume * 10);
-        if (FlxG.sound.muted)
-        {
-            globalVolume = 0;
-        }
+        var globalVolume:Int = FlxG.sound.muted ? 0 : Math.round(FlxG.sound.logToLinear(FlxG.sound.volume) * 10);
+        globalVolume = Std.int(Math.max(0, Math.min(10, globalVolume)));
 
         // Draw volume ring with outline
         var volumeAngle:Float = 360 * (globalVolume / 10);
-        
-        // Choose which drawing method to use:
         if (globalVolume > 0) {
             // Ver 1: Continuous ring with outline
-            drawRingWithOutline(_volumeRing, RING_CENTER_X, RING_CENTER_Y, RING_RADIUS, RING_THICKNESS, 
-                    0, volumeAngle, ringColor, outlineColor, outlineThickness, 1.0);
+            /*drawRingWithOutline(_volumeRing, RING_CENTER_X, RING_CENTER_Y, RING_RADIUS, RING_THICKNESS, 
+                    0, volumeAngle, ringColor, outlineColor, outlineThickness, 1.0);*/
             
-            // Ver 2: Segmented ring (uncomment to use instead)
-            // drawSegmentedRing(_volumeRing, RING_CENTER_X, RING_CENTER_Y, RING_RADIUS, RING_THICKNESS,
-            //         0, volumeAngle, ringColor, outlineColor, globalVolume, 1.0);
+            drawSegmentedRing(_volumeRing, RING_CENTER_X, RING_CENTER_Y, RING_RADIUS, RING_THICKNESS,
+                    0, volumeAngle, ringColor, outlineColor, globalVolume, 1.0);
         } else {
             // Clear when volume is 0
             _volumeRing.graphics.clear();
@@ -397,16 +391,62 @@ class FunkinSoundTray extends FlxSoundTray
 
     // Compatibility methods for Flixel 6.0.0+
     #if (flixel > "6.0.0")
-    override function showAnim(volume:Float, ?sound:FlxSoundAsset, duration:Float = 1.0, label:String = "VOLUME") {}
-    
+    override function showAnim(volume:Float, ?sound:FlxSoundAsset, duration:Float = 1.0, label:String = "VOLUME"):Void
+    {
+        if (!silent && sound != null)
+        {
+            try
+            {
+                FlxG.sound.play(sound.resolveSound(true, true));
+            }
+            catch (e:Dynamic)
+            {
+                trace("Sound not found: " + sound);
+            }
+        }
+
+        _timer = duration;
+        y = 0;
+        visible = true;
+        active = true;
+
+        var globalVolume:Int = FlxG.sound.muted ? 0 : Math.round(FlxG.sound.logToLinear(FlxG.sound.volume) * 10);
+        globalVolume = Std.int(Math.max(0, Math.min(10, globalVolume)));
+
+        var volumeAngle:Float = 360 * (globalVolume / 10);
+
+        if (globalVolume > 0)
+        {
+            drawSegmentedRing(
+                _volumeRing,
+                RING_CENTER_X,
+                RING_CENTER_Y,
+                RING_RADIUS,
+                RING_THICKNESS,
+                0,
+                volumeAngle,
+                ringColor,
+                outlineColor,
+                globalVolume,
+                1.0
+            );
+        }
+        else
+        {
+            _volumeRing.graphics.clear();
+        }
+    }
+
     override function showIncrement():Void
     {
-        show(true);
+        final volume = FlxG.sound.muted ? 0 : FlxG.sound.volume;
+        showAnim(volume, silent ? null : volumeUpSound, DISPLAY_TIME, "VOLUME");
     }
-    
+
     override function showDecrement():Void
     {
-        show(false);
+        final volume = FlxG.sound.muted ? 0 : FlxG.sound.volume;
+        showAnim(volume, silent ? null : volumeDownSound, DISPLAY_TIME, "VOLUME");
     }
 
     override function updateSize():Void 

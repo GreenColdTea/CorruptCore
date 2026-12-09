@@ -15,9 +15,8 @@ import game.objects.Character;
 class GameOverSubstate extends MusicBeatSubstate
 {
 	public var boyfriend:Character;
+
 	var camFollow:FlxObject;
-	var moveCamera:Bool = false;
-	var playingDeathSound:Bool = false;
 
 	var stagesuffix:String = "";
 
@@ -25,6 +24,13 @@ class GameOverSubstate extends MusicBeatSubstate
 	public static var deathSoundName:String = 'fnf_loss_sfx';
 	public static var loopSoundName:String = 'gameOver';
 	public static var endSoundName:String = 'gameOverEnd';
+	
+	public static var soundSettings:GameOverSoundSettings = {
+		playDeathSound: true,
+		playLoopMusic: true,
+		playEndSound: true,
+		volume: 1.0
+	};
 
 	public static var instance:GameOverSubstate;
 
@@ -33,24 +39,48 @@ class GameOverSubstate extends MusicBeatSubstate
 		deathSoundName = 'fnf_loss_sfx';
 		loopSoundName = 'gameOver';
 		endSoundName = 'gameOverEnd';
+		soundSettings = {
+			playDeathSound: true,
+			playLoopMusic: true,
+			playEndSound: true,
+			volume: 1.0
+		};
+	}
+
+	public function new(?playStateBoyfriend:Character = null)
+	{
+		if(playStateBoyfriend?.curCharacter == characterName) //Avoids spawning a second boyfriend cuz animate atlas is laggy
+			this.boyfriend = playStateBoyfriend;
+
+		super();
 	}
 
 	override function create()
 	{
+		parentState.persistentUpdate = parentState.persistentDraw = false;
+
+		camera = PlayState.instance.camGame;
+
 		instance = this;
 		
 		Conductor.songPosition = 0;
 
-		freezeParentState = false;
+		PlayState.instance.callOnScripts('onPreGameOverStart', []);
 
-		var beef = PlayState.instance.boyfriend.getScreenPosition();
-		boyfriend = new Character(beef.x, beef.y, characterName, true);
-		boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
-		boyfriend.y += boyfriend.positionArray[1] - PlayState.instance.boyfriend.positionArray[1];
+		if(boyfriend == null)
+		{
+			boyfriend = new Character(PlayState.instance.boyfriend.getScreenPosition().x, PlayState.instance.boyfriend.getScreenPosition().y, characterName, true);
+			boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
+			boyfriend.y += boyfriend.positionArray[1] - PlayState.instance.boyfriend.positionArray[1];
+		}
+		boyfriend.skipDance = true;
 		add(boyfriend);
 
-		FlxG.sound.play(Paths.sound(deathSoundName));
-		Conductor.changeBPM(100);
+		if(soundSettings.playDeathSound && deathSoundName != null)
+			FlxG.sound.play(Paths.sound(deathSoundName));
+		
+		Conductor.bpm = 100;
+		
 		FlxG.camera.scroll.set();
 		FlxG.camera.target = null;
 
@@ -59,10 +89,16 @@ class GameOverSubstate extends MusicBeatSubstate
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0], boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1]);
 		FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
+		FlxG.camera.follow(camFollow, LOCKON, 0.025);
 		add(camFollow);
 
 		PlayState.instance.setOnScripts('inGameOver', true);
 		PlayState.instance.callOnScripts('onGameOverStart', []);
+
+		if(soundSettings.playLoopMusic && loopSoundName != null) {
+			FlxG.sound.music.load(Paths.music(loopSoundName));
+			FlxG.sound.music.looped = true;
+		}
 
 		super.create();
 	}
@@ -70,72 +106,59 @@ class GameOverSubstate extends MusicBeatSubstate
 	public var startedDeath:Bool = false;
 	override function update(elapsed:Float)
 	{
-		super.update(elapsed);
-
 		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
 
-		if (controls.ACCEPT)
+		var justPlayedLoop:Bool = false;
+		if (!boyfriend.isAnimationNull() && boyfriend.getAnimationName() == 'firstDeath' && boyfriend.isAnimationFinished())
 		{
-			endBullshit();
+			boyfriend.playAnim('deathLoop');
+			justPlayedLoop = true;
 		}
 
-		if (controls.BACK)
-		{
-			FlxG.sound.music.stop();
-			PlayState.deathCounter = 0;
-			PlayState.seenCutscene = false;
-			PlayState.chartingMode = false;
-
-			WeekData.loadTheFirstEnabledMod();
-			if (PlayState.isStoryMode)
-				FlxG.switchState(() -> new StoryMenuState());
-			else
-				FlxG.switchState(() -> new FreeplayState());
-
-			PlayState.instance.callOnScripts('onGameOverConfirm', [false]);
-		}
-
-		if (boyfriend.animation.curAnim != null)
-		{
-			if (boyfriend.animation.curAnim.name == 'firstDeath' && boyfriend.animation.curAnim.finished && startedDeath)
-				boyfriend.playAnim('deathLoop');
-
-			if (boyfriend.animation.curAnim.name == 'firstDeath')
+		if (controls.ACCEPT) {
+			if (PlayState.instance.callOnScripts('onGameOverConfirm', []) != ScriptResult.Function_Stop) endBullshit();
+		} else if (controls.BACK) {
+			if (PlayState.instance.callOnScripts('onGameOverConfirm', []) != ScriptResult.Function_Stop) exitFromBullshit();
+		} else if (justPlayedLoop) {
+			switch(PlayState.SONG.stage)
 			{
-				if(boyfriend.animation.curAnim.curFrame >= 12 && !moveCamera)
-				{
-					FlxG.camera.follow(camFollow, LOCKON, 0.6);
-					moveCamera = true;
-				}
+				case 'tank':
+					coolStartDeath(0.2);
+					
+					var exclude:Array<Int> = [];
+					FlxG.sound.play(Paths.sound('jeffGameover/jeffGameover-' + FlxG.random.int(1, 25, exclude)), 1, false, null, true, function() {
+						if(!isEnding && soundSettings.playLoopMusic && loopSoundName != null)
+							FlxG.sound.music.fadeIn(0.2, 1, 4);
+					});
 
-				if (boyfriend.animation.curAnim.finished && !playingDeathSound)
-				{
+				default:
 					coolStartDeath();
-					startedDeath = true;
-				}
 			}
 		}
 
-		if (FlxG.sound.music.playing)
+		if (FlxG.sound?.music?.playing)
 		{
 			Conductor.songPosition = FlxG.sound.music.time;
 		}
+
+		super.update(elapsed);
+
 		PlayState.instance.callOnScripts('onUpdatePost', [elapsed]);
 	}
 
 	override function beatHit()
 	{
 		super.beatHit();
-
-		//FlxG.log.add('beat');
 	}
 
 	var isEnding:Bool = false;
 
 	function coolStartDeath(?volume:Float = 1):Void
 	{
-		FlxG.sound.playMusic(Paths.music(loopSoundName), volume);
-
+		if(soundSettings.playLoopMusic && loopSoundName != null) {
+			FlxG.sound.music.play(true);
+			FlxG.sound.music.volume = volume * soundSettings.volume;
+		}
 		PlayState.instance.callOnScripts('deathAnimStart', [volume]);
 	}
 
@@ -144,9 +167,15 @@ class GameOverSubstate extends MusicBeatSubstate
 		if (!isEnding)
 		{
 			isEnding = true;
-			boyfriend.playAnim('deathConfirm', true);
-			FlxG.sound.music.stop();
-			FlxG.sound.play(Paths.music(endSoundName));
+
+			if(boyfriend.hasAnimation('deathConfirm'))
+				boyfriend.playAnim('deathConfirm', true);
+			else if(boyfriend.hasAnimation('deathLoop'))
+				boyfriend.playAnim('deathLoop', true);
+			
+			if(soundSettings.playLoopMusic && loopSoundName != null) FlxG.sound.music.stop();
+			if(soundSettings.playEndSound && endSoundName != null) FlxG.sound.play(Paths.music(endSoundName));
+			
 			new FlxTimer().start(0.7, function(tmr:FlxTimer)
 			{
 				FlxG.camera.fade(FlxColor.BLACK, 2, false, function()
@@ -154,8 +183,26 @@ class GameOverSubstate extends MusicBeatSubstate
 					FlxG.resetState();
 				});
 			});
+
 			PlayState.instance.callOnScripts('onGameOverConfirm', [true]);
 		}
+	}
+
+	function exitFromBullshit():Void
+	{
+		if(soundSettings.playLoopMusic && loopSoundName != null) FlxG.sound.music.stop();
+			
+		PlayState.deathCounter = 0;
+		PlayState.seenCutscene = false;
+		PlayState.chartingMode = false;
+
+		WeekData.loadTheFirstEnabledMod();
+		if (PlayState.isStoryMode)
+			FlxG.switchState(() -> new StoryMenuState());
+		else
+			FlxG.switchState(() -> new FreeplayState());
+
+		PlayState.instance.callOnScripts('onGameOverConfirm', [false]);
 	}
 
 	override function destroy()
@@ -164,3 +211,10 @@ class GameOverSubstate extends MusicBeatSubstate
 		super.destroy();
 	}
 }
+
+typedef GameOverSoundSettings = {
+	playDeathSound:Bool,
+	playLoopMusic:Bool,
+	playEndSound:Bool,
+	volume:Float
+};

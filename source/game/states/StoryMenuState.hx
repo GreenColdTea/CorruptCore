@@ -15,7 +15,6 @@ import flixel.tweens.FlxTween;
 import flixel.util.FlxColor;
 import flixel.util.FlxTimer;
 
-import game.backend.WeekData;
 import game.states.objects.MenuItem;
 import game.states.objects.MenuCharacter;
 
@@ -56,9 +55,6 @@ class StoryMenuState extends MusicBeatState
 
 	override function create()
 	{
-		Paths.clearStoredMemory();
-		Paths.clearUnusedMemory();
-
 		PlayState.isStoryMode = true;
 		WeekData.reloadWeekFiles(true);
 		
@@ -67,13 +63,11 @@ class StoryMenuState extends MusicBeatState
 		persistentUpdate = persistentDraw = true;
 		loadAvailableWeeks();
 
-		if (!isSoftcodedState())
-		{
-			if(FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			
-			createMenuInterface();
-			setupInitialDisplay();
-		}
+		if(FlxG.sound.music == null || !FlxG.sound.music.playing) 
+			FlxG.sound.playMusic(Paths.music('freakyMenu'));
+		
+		createMenuInterface();
+		setupInitialDisplay();
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("In the Menus", null);
@@ -99,8 +93,8 @@ class StoryMenuState extends MusicBeatState
 	function createMenuInterface()
 	{
 		createWeekSelection();
-		createTextElements();
 		createVisualElements();
+		createTextElements();
 		createWeekCharacters();
 		createDifficultySelector();
 	}
@@ -114,12 +108,6 @@ class StoryMenuState extends MusicBeatState
 		weekTitleText.setFormat("VCR OSD Mono", 32, FlxColor.WHITE, RIGHT);
 		weekTitleText.alpha = 0.7;
 
-		tracklistText = new FlxText(FlxG.width * 0.05, 0, 0, "", 32);
-		tracklistText.alignment = CENTER;
-		tracklistText.font = Paths.font("vcr.ttf");
-		tracklistText.antialiasing = ClientPrefs.globalAntialiasing;
-		tracklistText.color = 0xFFe55777;
-
 		add(scoreText);
 		add(weekTitleText);
 	}
@@ -130,16 +118,18 @@ class StoryMenuState extends MusicBeatState
 		add(yellowBg);
 
 		background = new FlxSprite(0, 56);
-		background.antialiasing = ClientPrefs.globalAntialiasing;
 		add(background);
 
 		var blackBar = new FlxSprite().makeGraphic(FlxG.width, 56, FlxColor.BLACK);
 		add(blackBar);
 
 		var tracksSprite = new FlxSprite(FlxG.width * 0.07, background.y + 425).loadGraphic(Paths.image('Menu_Tracks'));
-		tracksSprite.antialiasing = ClientPrefs.globalAntialiasing;
 		add(tracksSprite);
 
+		tracklistText = new FlxText(FlxG.width * 0.05, 0, 0, "", 32);
+		tracklistText.alignment = CENTER;
+		tracklistText.font = Paths.font("vcr.ttf");
+		tracklistText.color = 0xFFe55777;
 		tracklistText.y = tracksSprite.y + 60;
 		add(tracklistText);
 	}
@@ -169,7 +159,6 @@ class StoryMenuState extends MusicBeatState
 		weekItem.y += ((weekItem.height + 25) * index);
 		weekItem.targetY = index;
 		weekItem.screenCenter(X);
-		weekItem.antialiasing = ClientPrefs.globalAntialiasing;
 		weekTextGroup.add(weekItem);
 
 		if (locked)
@@ -185,7 +174,6 @@ class StoryMenuState extends MusicBeatState
 		lock.animation.addByPrefix('lock', 'lock');
 		lock.animation.play('lock');
 		lock.ID = index;
-		lock.antialiasing = ClientPrefs.globalAntialiasing;
 		lockGroup.add(lock);
 	}
 
@@ -202,11 +190,9 @@ class StoryMenuState extends MusicBeatState
 		leftArrow.animation.addByPrefix('idle', "arrow left");
 		leftArrow.animation.addByPrefix('press', "arrow push left");
 		leftArrow.animation.play('idle');
-		leftArrow.antialiasing = ClientPrefs.globalAntialiasing;
 		difficultyGroup.add(leftArrow);
 
 		difficultySpr = new FlxSprite(0, leftArrow.y);
-		difficultySpr.antialiasing = ClientPrefs.globalAntialiasing;
 		difficultyGroup.add(difficultySpr);
 
 		rightArrow = new FlxSprite(leftArrow.x + 376, leftArrow.y);
@@ -214,7 +200,6 @@ class StoryMenuState extends MusicBeatState
 		rightArrow.animation.addByPrefix('idle', 'arrow right');
 		rightArrow.animation.addByPrefix('press', "arrow push right", 24, false);
 		rightArrow.animation.play('idle');
-		rightArrow.antialiasing = ClientPrefs.globalAntialiasing;
 		difficultyGroup.add(rightArrow);
 
 		initializeDifficulty();
@@ -254,21 +239,15 @@ class StoryMenuState extends MusicBeatState
 	override function closeSubState()
 	{
 		persistentUpdate = true;
-		
-		if (!isSoftcodedState())
-			updateWeekDisplay();
-		
+		updateWeekDisplay();
 		super.closeSubState();
 	}
 
 	override function update(elapsed:Float)
 	{
-		if (!isSoftcodedState())
-		{
-			updateScoreDisplay(elapsed);
-			handleUserInput();
-			updateLockPositions();
-		}
+		updateScoreDisplay(elapsed);
+		handleUserInput();
+		updateLockPositions();
 
 		super.update(elapsed);
 	}
@@ -316,10 +295,10 @@ class StoryMenuState extends MusicBeatState
 			changeWeek(1);
 		}
 
-		if (FlxG.mouse.wheel != 0)
+		if (FlxG.mouse.deltaWheel.y != 0)
 		{
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
-			changeWeek(-FlxG.mouse.wheel);
+			changeWeek(Math.round(-FlxG.mouse.deltaWheel.y));
 			updateDifficulty();
 		}
 	}
@@ -369,8 +348,9 @@ class StoryMenuState extends MusicBeatState
 	{
 		if (controls.BACK && !isMovingBack && !isWeekSelected)
 		{
-			FlxG.sound.play(Paths.sound('cancelMenu'));
 			isMovingBack = true;
+			WeekData.loadTheFirstEnabledMod();
+			FlxG.sound.play(Paths.sound('cancelMenu'));
 			FlxG.switchState(() -> new MainMenuState());
 		}
 	}
@@ -448,7 +428,7 @@ class StoryMenuState extends MusicBeatState
 	function updateDifficultyDisplay()
 	{
 		var difficultyName = CoolUtil.difficulties[curDifficulty];
-		var difficultyImg = Paths.image('menudifficulties/' + Paths.formatToSongPath(difficultyName));
+		var difficultyImg = Paths.image('menudifficulties/' + SongUtil.formatToSongPath(difficultyName));
 
 		if (difficultySpr.graphic != difficultyImg)
 		{
@@ -531,7 +511,7 @@ class StoryMenuState extends MusicBeatState
 		CoolUtil.difficulties = CoolUtil.defaultDifficulties.copy();
 		var difficultyString = week.difficulties;
 
-		if (difficultyString != null && difficultyString.trim().length > 0)
+		if (difficultyString?.trim().length > 0)
 		{
 			var difficulties = difficultyString.split(',')
 				.map(diff -> diff.trim())
@@ -574,4 +554,13 @@ class StoryMenuState extends MusicBeatState
 		return (!week.startUnlocked && week.weekBefore.length > 0 && 
 			(!weekCompleted.exists(week.weekBefore) || !weekCompleted.get(week.weekBefore)));
 	}
+
+	override function destroy()
+    {
+        #if MODS_ALLOWED
+        Mods.pushGlobalMods();
+        #end
+        
+        super.destroy();
+    }
 }

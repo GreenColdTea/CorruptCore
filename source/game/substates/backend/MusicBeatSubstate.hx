@@ -1,243 +1,223 @@
 package game.substates.backend;
 
-import game.backend.Conductor.BPMChangeEvent;
-import game.scripting.FunkinLua;
-
 import flixel.FlxG;
-import flixel.FlxSubState;
 import flixel.FlxBasic;
 import flixel.FlxSprite;
-#if sys
-import sys.FileSystem;
-#end
-#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-import game.scripting.FunkinHScript;
-#end
+import flixel.FlxSubState;
 
 import openfl.filters.BitmapFilter;
 import openfl.utils.Assets as OpenFlAssets;
 
-class MusicBeatSubstate extends FlxSubState
+import game.backend.Conductor.BPMChangeEvent;
+
+#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+import game.scripting.FunkinHScript;
+import game.scripting.haxe.ScriptableHelper;
+#end
+
+class MusicBeatSubstate extends FlxSubState #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES) implements game.backend.interfaces.IScriptable #end
 {
-	#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-	public var menuScriptArray:Array<FunkinHScript> = [];
-	private var excludeSubStates:Array<Dynamic>;
-	#end
+    #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+    public var scriptHelper(default, null):ScriptableHelper;
+    #end
 
-	public var camSubState:FlxCamera;
+    public var camSubState:FlxCamera;
+    public var useCustomCamera:Bool = false;
+    public var freezeParentState:Bool = true;
+    public var parentState:MusicBeatState;
 
-	public var useCustomCamera:Bool = false;
-	public var freezeParentState:Bool = true;
-	
-	public var parentState:MusicBeatState;
+    private static var excludeSubStates:Array<Class<MusicBeatSubstate>> = [];
 
-	// (WStaticInitOrder) Warning : maybe loop in static generation of MusicBeatSubstate
-	private static function initExcludeSubStates():Array<Dynamic> {
-		return [game.scripting.HScriptSubstate];
-	}
+	private static function initExcludeSubStates():Array<Class<MusicBeatSubstate>> {
+        return [
+			MusicBeatSubstate,
+			game.scripting.HScriptSubstate
+		];
+    }
 
-	public function new()
-	{
-		super();
+    public function new()
+    {
+        super();
+        
+        parentState = cast FlxG.state;
+        initializeSubStateCamera();
 
 		#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-		excludeSubStates = initExcludeSubStates();
-		#end
-		
-		parentState = cast FlxG.state;
-		
-		initializeSubStateCamera();
-		
+        excludeSubStates = initExcludeSubStates();
+        #end
+    }
+
+    private function initializeSubStateCamera():Void
+    {
+        if (Type.getClass(FlxG.state) == PlayState)
+        {
+            var playState:PlayState = cast FlxG.state;
+            if (playState.camSubState != null)
+            {
+                camSubState = playState.camSubState;
+                this.camera = camSubState;
+            }
+        }
+        
+        camSubState ??= cameras?.length > 0 ? cameras[0] : FlxG.camera;
+    }
+
+    public function showSubStateCamera():Void
+    {
+        if (useCustomCamera && camSubState != null)
+        {
+            camSubState.visible = true;
+            camSubState.active = true;
+        }
+    }
+
+    public function hideSubStateCamera():Void
+    {
+        if (useCustomCamera && camSubState != null)
+        {
+            camSubState.visible = false;
+            camSubState.active = false;
+        }
+    }
+
+    public function setSubStateCameraEffects(?filters:Array<BitmapFilter>):Void
+    {
+        if(camSubState != null) camSubState.filters = filters;
+    }
+
+    public function resetSubStateCameraEffects():Void
+    {
+        if(camSubState != null) camSubState.filters = [];
+    }
+
+    private var lastBeat:Float = 0;
+    private var lastStep:Float = 0;
+    private var curStep:Int = 0;
+    private var curBeat:Int = 0;
+
+    private var controls(get, never):Controls;
+    inline function get_controls():Controls
+        return PlayerSettings.player1.controls;
+
+    override function create()
+    {
+        if (!freezeParentState)
+            parentState.persistentUpdate = parentState.persistentDraw = true;
+        
+        showSubStateCamera();
+
 		#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-		if (!excludeSubStates.contains(Type.getClass(this)))
-		{
-			var substatePath = Type.getClassName(Type.getClass(this)).split(".");
-			var substateString = substatePath[substatePath.length - 1];
+        if (!excludeSubStates.contains(Type.getClass(this)) && !Std.isOfType(this, rulescript.scriptedClass.RuleScriptedClass))
+        {
+            final substatePath = Type.getClassName(Type.getClass(this)).split(".");
+            final substateString = substatePath[substatePath.length - 1];
+            final scriptPaths = ScriptableHelper.collectScriptPaths(substateString, Paths.getSubstateScripts);
 
-			var scriptFiles:Array<String> = [];
-			var folders:Array<String> = Paths.getSubstateScripts(substateString);
-			
-			for (folder in folders) {
-				#if sys
-				if (FileSystem.exists(folder) && FileSystem.isDirectory(folder)) {
-					for (file in FileSystem.readDirectory(folder)) {
-						if (file.endsWith('.hx')) {
-							var fullPath = haxe.io.Path.join([folder, file]);
-							scriptFiles.push(fullPath);
-						}
-					}
-				}
-				#else
-				var prefix = folder.replace("_append", "");
-				for (asset in OpenFlAssets.list(TEXT)) {
-					if (asset.startsWith(prefix) && asset.endsWith('.hx')) {
-						scriptFiles.push(asset);
-					}
-				}
-				#end
-			}
+            if (scriptPaths.length > 0)
+                scriptHelper = new ScriptableHelper(this, scriptPaths);
+        }
+        #end
+        
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onCreate", []);
+        #end
+        
+        super.create();
+        
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        if (scriptHelper != null) {
+            scriptHelper.quickSetOnMenuScripts('this', this);
+            scriptHelper.quickCallMenuScript("onCreatePost", []);
+        }
+        #end
+    }
 
-			for (path in scriptFiles) {
-				menuScriptArray.push(new FunkinHScript(path, this));
-				if (path.contains('${Mods.MODS_FOLDER}/'))
-					trace('Loaded mod substate script: $path');
-				else
-					trace('Loaded base game substate script: $path');
-			}
-		}
-		#end
-	}
+    override function update(elapsed:Float)
+    {
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onUpdate", [elapsed]);
+        #end
+        
+        final oldStep:Int = curStep;
+        if(!persistentUpdate) MusicBeatState.timePassedOnState += elapsed;
+        updateCurStep();
+        curBeat = Math.floor(curStep / 4);
 
-	private function initializeSubStateCamera():Void
-	{
-		if (Type.getClass(FlxG.state) == PlayState)
-		{
-			var playState:PlayState = cast FlxG.state;
-			if (playState.camSubState != null)
-			{
-				camSubState = playState.camSubState;
-				useCustomCamera = true;
-				
-				this.cameras = [camSubState];
-			}
-		}
-		
-		if (camSubState == null)
-		{
-			camSubState = cameras != null && cameras.length > 0 ? cameras[0] : FlxG.camera;
-		}
-	}
+        if (oldStep != curStep && curStep > 0) stepHit();
 
-	public function showSubStateCamera():Void
-	{
-		if (useCustomCamera && camSubState != null)
-		{
-			camSubState.visible = true;
-			camSubState.active = true;
-		}
-	}
+        super.update(elapsed);
 
-	public function hideSubStateCamera():Void
-	{
-		if (useCustomCamera && camSubState != null)
-		{
-			camSubState.visible = false;
-			camSubState.active = false;
-		}
-	}
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onUpdatePost", [elapsed]);
+        #end
+    }
 
-	public function setSubStateCameraEffects(?filters:Array<BitmapFilter>):Void
-	{
-		if(camSubState != null) camSubState.filters = filters;
-	}
+    override function openSubState(SubState:FlxSubState)
+    {
+        showSubStateCamera();
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onOpenSubState", []);
+        #end
+        super.openSubState(SubState);
+    }
 
-	public function resetSubStateCameraEffects():Void
-	{
-		if(camSubState != null) camSubState.filters = [];
-	}
+    override function closeSubState()
+    {
+        hideSubStateCamera();
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onCloseSubState", []);
+        #end
+        super.closeSubState();
+    }
 
-	private var lastBeat:Float = 0;
-	private var lastStep:Float = 0;
+    private function updateCurStep():Void
+    {
+        curStep = Math.floor(Conductor.getStep(Conductor.songPosition - ClientPrefs.noteOffset));
+    }
 
-	private var curStep:Int = 0;
-	private var curBeat:Int = 0;
-	private var controls(get, never):Controls;
+    public function stepHit():Void
+    {
+        if (curStep % 4 == 0) beatHit();
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onStepHit", []);
+        #end
+    }
 
-	inline function get_controls():Controls
-		return PlayerSettings.player1.controls;
+    public function beatHit():Void
+    {
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickCallMenuScript("onBeatHit", []);
+        #end
+    }
 
-	override function create()
-	{
-		if (!freezeParentState)
-			parentState.persistentUpdate = parentState.persistentDraw = true;
-		
-		showSubStateCamera();
-		
-		quickCallMenuScript("onCreate", []);
+    override function destroy()
+    {
+        hideSubStateCamera();
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.destroy();
+        #end
+        super.destroy();
+    }
 
-		super.create();
+    public function quickCallMenuScript(func:String, ?args:Dynamic):Dynamic {
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        return scriptHelper?.quickCallMenuScript(func, args) ?? ScriptResult.Function_Continue;
+        #else
+        return ScriptResult.Function_Continue;
+        #end
+    }
 
-		quickCallMenuScript("onCreatePost", []);
-	}
+    public function quickSetOnMenuScripts(variable:String, arg:Dynamic):Void {
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        scriptHelper?.quickSetOnMenuScripts(variable, arg);
+        #end
+    }
 
-	override function update(elapsed:Float)
-	{
-		quickCallMenuScript("onUpdate", [elapsed]);
-		
-		var oldStep:Int = curStep;
-
-		if(!persistentUpdate) MusicBeatState.timePassedOnState += elapsed;
-
-		updateCurStep();
-		curBeat = Math.floor(curStep / 4);
-
-		if (oldStep != curStep && curStep > 0) stepHit();
-
-		super.update(elapsed);
-		quickCallMenuScript("onUpdatePost", [elapsed]);
-	}
-
-	override function openSubState(SubState:FlxSubState)
-	{
-		showSubStateCamera();
-		quickCallMenuScript("onOpenSubState", []);
-		super.openSubState(SubState);
-	}
-
-	override function closeSubState()
-	{
-		hideSubStateCamera();
-		quickCallMenuScript("onCloseSubState", []);
-		super.closeSubState();
-	}
-
-	private function updateCurStep():Void
-	{
-		var lastChange = Conductor.getBPMFromSeconds(Conductor.songPosition);
-		curStep = lastChange.stepTime + Math.floor((Conductor.songPosition - lastChange.songTime) / Conductor.stepCrochet);
-	}
-
-	public function stepHit():Void
-	{
-		if (curStep % 4 == 0)
-			beatHit();
-			
-		quickCallMenuScript("onStepHit", []);
-	}
-
-	public function beatHit():Void
-	{
-		quickCallMenuScript("onBeatHit", []);
-	}
-
-	override function destroy()
-	{
-		hideSubStateCamera();
-		
-		#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-		for (sc in menuScriptArray)
-		{
-			sc.call("onDestroy", []);
-			sc.stop();
-		}
-		menuScriptArray = [];
-		#end
-		
-		super.destroy();
-	}
-
-	public function quickCallMenuScript(func:String, ?args:Dynamic):Dynamic
-	{
-		#if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
-		var returnThing:Dynamic = FunkinLua.Function_Continue;
-		for (script in menuScriptArray)
-		{
-			var scriptThing = script.call(func, args);
-			if (scriptThing == FunkinLua.Function_Stop) returnThing = scriptThing;
-		}
-		return returnThing;
-		#else
-		return FunkinLua.Function_Continue;
-		#end
-	}
+    public function callOnMenuScript(event:String, args:Array<Dynamic>, ignoreStops:Bool = true, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
+        #if (HSCRIPT_ALLOWED && SCRIPTABLE_STATES)
+        return scriptHelper?.callOnMenuScript(event, args, ignoreStops, exclusions, excludeValues) ?? ScriptResult.Function_Continue;
+        #else
+        return ScriptResult.Function_Continue;
+        #end
+    }
 }

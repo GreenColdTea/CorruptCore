@@ -17,7 +17,6 @@ import flixel.util.FlxColor;
 
 import lime.app.Application;
 
-import game.states.backend.Achievements;
 import game.states.editors.MasterEditorMenu;
 
 using StringTools;
@@ -28,7 +27,6 @@ class MainMenuState extends MusicBeatState
 		'story_mode',
 		'freeplay',
 		#if MODS_ALLOWED 'mods', #end
-		#if ACHIEVEMENTS_ALLOWED 'awards', #end
 		'credits',
 		'options'
 	];
@@ -38,16 +36,13 @@ class MainMenuState extends MusicBeatState
 	var overlay:FlxSprite;
 	var versionText:FlxText;
 	var camFollow:FlxObject;
-	
+
 	public static var curSelected:Int = 0;
 
 	var isTransitioning:Bool = false;
 
 	override function create()
 	{
-		Paths.clearStoredMemory();
-		Paths.clearUnusedMemory();
-		
 		#if MODS_ALLOWED
 		Mods.pushGlobalMods();
 		#end
@@ -58,19 +53,13 @@ class MainMenuState extends MusicBeatState
 		#end
 
 		initCamera();
-		
-		if (!isSoftcodedState())
-		{
-			if(FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			
-			createMenuStuff();
 
-			FlxG.camera.follow(camFollow, null, 0.17);
+		if(FlxG.sound.music == null || !FlxG.sound.music.playing) 
+			FlxG.sound.playMusic(Paths.music('freakyMenu'));
 
-			#if ACHIEVEMENTS_ALLOWED
-			checkFridayNightAchievement();
-			#end
-		}
+		createMenuStuff();
+
+		FlxG.camera.follow(camFollow, null, 0.17);
 
 		super.create();
 	}
@@ -78,7 +67,7 @@ class MainMenuState extends MusicBeatState
 	function initCamera()
 	{
 		persistentUpdate = persistentDraw = true;
-		initFNFCamera();
+		initMainCamera();
 		add(camFollow = new FlxObject(0, 0, 1, 1));
 	}
 
@@ -98,7 +87,6 @@ class MainMenuState extends MusicBeatState
 		background.setGraphicSize(Std.int(background.width * 1.175));
 		background.updateHitbox();
 		background.screenCenter();
-		background.antialiasing = ClientPrefs.globalAntialiasing;
 		add(background);
 
 		overlay = new FlxSprite(-80).loadGraphic(Paths.image('menuDesat'));
@@ -107,7 +95,6 @@ class MainMenuState extends MusicBeatState
 		overlay.updateHitbox();
 		overlay.screenCenter();
 		overlay.visible = false;
-		overlay.antialiasing = ClientPrefs.globalAntialiasing;
 		overlay.color = 0xFFfd719b;
 		add(overlay);
 	}
@@ -133,7 +120,6 @@ class MainMenuState extends MusicBeatState
 	{
 		var menuItem = new FlxSprite(0, yPos);
 		menuItem.frames = Paths.getSparrowAtlas('mainmenu/menu_' + MENU_OPTIONS[id]);
-		menuItem.antialiasing = ClientPrefs.globalAntialiasing;
 		menuItem.animation.addByPrefix('idle', MENU_OPTIONS[id] + " basic", 24);
 		menuItem.animation.addByPrefix('selected', MENU_OPTIONS[id] + " white", 24);
 		menuItem.animation.play('idle');
@@ -141,11 +127,11 @@ class MainMenuState extends MusicBeatState
 		menuItem.screenCenter(X);
 		menuItem.updateHitbox();
 		menuItem.ID = id;
-		
+
 		var scrollFactor = (MENU_OPTIONS.length - 4) * 0.135;
 		if (MENU_OPTIONS.length < 6) scrollFactor = 0;
 		menuItem.scrollFactor.set(0, scrollFactor);
-		
+
 		return menuItem;
 	}
 
@@ -164,26 +150,6 @@ class MainMenuState extends MusicBeatState
 		return '$baseVersion\n$customVersion';
 	}
 
-	#if ACHIEVEMENTS_ALLOWED
-	function checkFridayNightAchievement()
-	{
-		var currentDate = Date.now();
-		if (currentDate.getDay() == 5 && currentDate.getHours() >= 18) {
-			var achieveID = Achievements.getAchievementIndex('friday_night_play');
-			if (!Achievements.isAchievementUnlocked(Achievements.achievementsStuff[achieveID][2])) {
-				Achievements.achievementsMap.set(Achievements.achievementsStuff[achieveID][2], true);
-				unlockAchievement();
-			}
-		}
-	}
-
-	function unlockAchievement()
-	{
-		add(new AchievementObject('friday_night_play', new FlxCamera()));
-		FlxG.sound.play(Paths.sound('confirmMenu'), 0.7);
-	}
-	#end
-
 	override function update(elapsed:Float)
 	{
 		if (FlxG.sound.music?.volume < 0.8)
@@ -191,10 +157,7 @@ class MainMenuState extends MusicBeatState
 
 		if (!isTransitioning)
 		{
-			if (!isSoftcodedState())
-			{
-				handleInput();
-			}
+			handleInput();
 		}
 
 		super.update(elapsed);
@@ -219,16 +182,16 @@ class MainMenuState extends MusicBeatState
 	function changeSelection(change:Int = 0)
 	{
 		FlxG.sound.play(Paths.sound('scrollMenu'));
-		
+
 		menuItems.members[curSelected].animation.play('idle');
 		menuItems.members[curSelected].updateHitbox();
-		
+
 		curSelected = FlxMath.wrap(curSelected + change, 0, MENU_OPTIONS.length - 1);
-		
+
 		var selectedItem = menuItems.members[curSelected];
 		selectedItem.animation.play('selected');
 		selectedItem.centerOffsets();
-		
+
 		camFollow.setPosition(
 			selectedItem.getGraphicMidpoint().x,
 			selectedItem.getGraphicMidpoint().y - (MENU_OPTIONS.length > 4 ? MENU_OPTIONS.length * 8 : 0)
@@ -250,7 +213,7 @@ class MainMenuState extends MusicBeatState
 		if (ClientPrefs.flashing)
 			FlxFlicker.flicker(overlay, 1.1, 0.15, false);
 
-		FlxFlicker.flicker(menuItems.members[curSelected], 1, 0.06, false, false, (_) -> 
+		FlxFlicker.flicker(menuItems.members[curSelected], 1, 0.06, false, false, (_) ->
 		{
 			transitionToSelectedState();
 		});
@@ -283,10 +246,6 @@ class MainMenuState extends MusicBeatState
 			#if MODS_ALLOWED
 			case 'mods':
 				FlxG.switchState(() -> new ModsMenuState());
-			#end
-			#if ACHIEVEMENTS_ALLOWED
-			case 'awards':
-				FlxG.switchState(() -> new AchievementsMenuState());
 			#end
 			case 'credits':
 				FlxG.switchState(() -> new CreditsState());

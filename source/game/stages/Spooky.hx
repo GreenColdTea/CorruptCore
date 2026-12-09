@@ -7,9 +7,9 @@ class Spooky extends BaseStage
 	override function create()
 	{
 		if(!ClientPrefs.lowQuality) {
-			halloweenBG = new BGSprite('bgs/spooky/halloween_bg', -200, -100, ['halloweem bg0', 'halloweem bg lightning strike']);
+			halloweenBG = new BGSprite('spooky/halloween_bg', -200, -100, ['halloweem bg0', 'halloweem bg lightning strike']);
 		} else {
-			halloweenBG = new BGSprite('bgs/spooky/halloween_bg_low', -200, -100);
+			halloweenBG = new BGSprite('spooky/halloween_bg_low', -200, -100);
 		}
 		add(halloweenBG);
 
@@ -62,7 +62,7 @@ class Spooky extends BaseStage
 			dad.playAnim('scared', true);
 		}
 
-		if(gf != null && gf.animOffsets.exists('scared')) {
+		if(gf?.animOffsets.exists('scared')) {
 			gf.playAnim('scared', true);
 		}
 
@@ -92,7 +92,7 @@ class Spooky extends BaseStage
 
 		// character anims
 		FlxG.sound.play(Paths.soundRandom('thunder_', 1, 2));
-		if(gf != null) gf.playAnim('scared', true);
+		gf?.playAnim('scared', true);
 		boyfriend.playAnim('scared', true);
 
 		// white flash
