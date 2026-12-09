@@ -47,6 +47,7 @@ class DrunkModifier extends NoteModifier {
         applyTipsyEffect(pos, data, player);
         applyDrunkEffect(pos, visualDiff, data, player);
         applyTipZEffect(pos, data, player);
+        applyDrunkZEffect(pos, visualDiff, data, player);
         applyBumpyEffect(pos, visualDiff, player);
         
         return pos;
@@ -113,6 +114,23 @@ class DrunkModifier extends NoteModifier {
             var depthOffset = tipZIntensity * Math.cos(waveAngle) * 0.15;
             
             pos.z += depthOffset;
+        }
+    }
+
+    private function applyDrunkZEffect(pos:Vector3, visualDiff:Float, noteData:Int, player:Int):Void {
+        var drunkZIntensity = getSubmodValue("drunkZ", player);
+
+        if (drunkZIntensity != 0) {
+            var speed = getSubmodValue("drunkZSpeed", player);
+            var period = getSubmodValue("drunkZPeriod", player);
+            var offset = getSubmodValue("drunkZOffset", player);
+            var currentTime = Conductor.songPosition / 1000;
+
+            var waveAngle = currentTime * (1 + speed)
+                          + noteData * ((offset * 0.2) + 0.2)
+                          + visualDiff * ((period * 10) + 10) / FlxG.height;
+
+            pos.z += drunkZIntensity * Math.cos(waveAngle) * 0.16;
         }
     }
 

@@ -76,6 +76,6 @@ class InfinitePathModifier extends PathModifier {
         if (safeVisualDiff < 0)
             safeVisualDiff = 0;
         
-        return super.getPos(time, safeVisualDiff, timeDiff, beat, pos, data, player, obj);
+        return super.getPos(time, safeVisualDiff, Math.max(0, timeDiff), beat, pos, data, player, obj);
     }
 }

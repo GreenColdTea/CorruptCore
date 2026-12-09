@@ -43,7 +43,7 @@ class AlphaModifier extends NoteModifier {
         var subMods:Array<String> = [
             "noteAlpha", "alpha", "hidden", "hiddenOffset", "sudden", 
             "suddenOffset", "blink", "randomVanish", "dark", 
-            "useStealthGlow", "stealthPastReceptors"
+            "useStealthGlow", "dontUseStealthGlow", "stealthPastReceptors"
         ];
         
         // Add per-noteData variants for specific column effects

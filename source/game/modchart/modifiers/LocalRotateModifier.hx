@@ -135,16 +135,8 @@ class LocalRotateModifier extends NoteModifier {
      * Based on player side and note layout
      */
     private function calculateRotationOrigin(player:Int):Vector3 {
-        var centerX:Float = (FlxG.width / 2) - Note.swagWidth - 54 + Note.swagWidth * 1.5;
-        
-        switch (player) {
-            case 0:
-                centerX += FlxG.width / 2 - Note.swagWidth * 2 - 100;
-            case 1:
-                centerX -= FlxG.width / 2 - Note.swagWidth * 2 - 100;
-        }
-        
-        centerX -= 56;
+        final keyCount = modMgr.receptors[player]?.length ?? 4;
+        final centerX = (modMgr.getBaseX(0, player) + modMgr.getBaseX(keyCount - 1, player)) * 0.5;
         final centerY = FlxG.height / 2 - Note.swagWidth / 2;
         
         return Vector3.get(centerX, centerY);

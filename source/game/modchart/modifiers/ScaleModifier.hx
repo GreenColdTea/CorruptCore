@@ -82,7 +82,7 @@ class ScaleModifier extends NoteModifier {
      * @return Modified scale point with all effects applied
      */
     private function getScale(sprite:FlxSprite, baseScale:FlxPoint, noteData:Int, player:Int):FlxPoint {
-        var finalScale = baseScale.clone();
+        var finalScale = FlxPoint.weak(baseScale.x, baseScale.y);
         var originalYScale = finalScale.y; // Preserve for sustain notes
 
         applyMiniEffects(finalScale, noteData, player);

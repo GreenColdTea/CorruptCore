@@ -49,7 +49,7 @@ final class PerspectiveModifier extends NoteModifier {
       final aspect = 1.0;
 
       var shit = curZ - 1;
-      if(shit > 0) shit = 0; 
+      if(shit > -0.01) shit = -0.01;
 
       final ta = FastTan(fov / 2);
       final x = oX * aspect / ta;

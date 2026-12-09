@@ -273,6 +273,11 @@ class ModManager {
             var note:Note = cast obj;
             note.offset.x += note.typeOffsetX;
             note.offset.y += note.typeOffsetY;
+
+            if (!note.isSustainNote && note.defScale != null) {
+                note.offset.x -= (note.frameWidth * Math.abs(note.defScale.x) - note.width) * 0.5;
+                note.offset.y -= (note.frameHeight * Math.abs(note.defScale.y) - note.height) * 0.5;
+            }
         } else if (Std.isOfType(obj, StrumNote)) {
             obj.centerOrigin();
             obj.centerOffsets();

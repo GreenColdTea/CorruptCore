@@ -102,6 +102,8 @@ final class MathUtil
      */
     inline public static function square(angle:Float):Float {
         var fAngle = angle % (Math.PI * 2);
+        if (fAngle < 0.01)
+            fAngle += Math.PI * 2;
         return fAngle >= Math.PI ? -1.0 : 1.0;
     }
 

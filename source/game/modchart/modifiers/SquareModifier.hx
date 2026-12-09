@@ -69,12 +69,11 @@ class SquareModifier extends NoteModifier {
         var period = getSubmodValue('${prefix}squarePeriod', player);
 
         var arrowSize = Note.swagWidth;
-        var distance = Math.abs(visualDiff);
-        
-        // Calculate amplitude using distance, offset and period
-        var amp = (Math.PI * (distance + offset) / (arrowSize + (period * arrowSize)));
 
-        pos.x += squarep * MathUtil.square(amp) * arrowSize;
+        // Calculate amplitude using distance, offset and period
+        var amp = (Math.PI * (visualDiff + offset) / (arrowSize + (period * arrowSize)));
+
+        pos.x += squarep * MathUtil.square(amp) * arrowSize * 0.5;
 
         return pos;
     }

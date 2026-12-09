@@ -10,18 +10,8 @@ import flixel.math.FlxMath;
 import flixel.math.FlxPoint;
 import flixel.util.FlxDestroyUtil;
 
-import openfl.display3D.Context3D;
-import openfl.display3D.Context3DBufferUsage;
-import openfl.display3D.Context3DProgramType;
-import openfl.display3D.Context3DTriangleFace;
-import openfl.display3D.Context3DVertexBufferFormat;
-import openfl.display3D.IndexBuffer3D;
-import openfl.display3D.Program3D;
-import openfl.display3D.VertexBuffer3D;
 import openfl.geom.ColorTransform;
 import openfl.geom.Matrix;
-import openfl.geom.Matrix3D;
-import openfl.utils.AGALMiniAssembler;
 import openfl.Vector;
 
 import game.objects.Note;
@@ -35,19 +25,15 @@ import math.Vector3;
 
 using flixel.util.FlxColorTransformUtil;
 
-@:access(openfl.display3D.Context3D)
-@:access(openfl.display3D.Program3D)
 @:access(flixel.FlxCamera)
 class TileRender extends FlxSprite
 {
 	static inline final PIXEL_OFFSET_X:Float = 5.0;
-	static inline final MAX_TOTAL_SEGMENTS:Int = 48;
+	static inline final MAX_TOTAL_SEGMENTS:Int = 256;
 
 	static final sharedColorTransform:ColorTransform = new ColorTransform();
 	static final sharedMatrix:Matrix = new Matrix();
-	static final sharedMatrix3D:Matrix3D = new Matrix3D();
 	static final sharedVec3_0:Vector3 = new Vector3(0.0, 0.0, 0.0);
-	static final sharedColorVec:Vector<Float> = new Vector<Float>(4, false);
 
 	static var spineX:Vector<Float> = new Vector<Float>(64, false);
 	static var spineY:Vector<Float> = new Vector<Float>(64, false);
@@ -57,16 +43,11 @@ class TileRender extends FlxSprite
 	static var _offsetX:Float = 0.0;
 	static var _offsetY:Float = 0.0;
 
-	static var __c3dProgram:Null<Program3D> = null;
-	static var __c3dVertexBuffer:Null<VertexBuffer3D> = null;
-	static var __c3dIndexBuffer:Null<IndexBuffer3D> = null;
-	static var __c3dVertexCapacity:Int = 0;
-	static var __c3dIndexCapacity:Int = 0;
-
-	private var sustainInterleaved:Vector<Float> = new Vector<Float>(512, false);
+	private var sustainVertices:Vector<Float> = new Vector<Float>(256, false);
+	private var sustainUvtData:Vector<Float> = new Vector<Float>(256, false);
 	private var sustainIndices:Vector<Int> = new Vector<Int>(192, false);
 
-	private var _floatCapacity:Int = 512;
+	private var _floatCapacity:Int = 256;
 	private var _indexCapacity:Int = 192;
 
 	private var tailFrame:Null<FlxFrame> = null;
@@ -123,43 +104,6 @@ class TileRender extends FlxSprite
 		}
 	}
 
-	private static function ensureProgram(context3D:Context3D):Null<Program3D>
-	{
-		if (__c3dProgram != null)
-			return __c3dProgram;
-
-		final vertexAssembler = new AGALMiniAssembler();
-		final vertexCode = vertexAssembler.assemble(Context3DProgramType.VERTEX,
-			"m44 op, va0, vc0\n" +
-			"mov v0, va1\n"
-		);
-
-		final fragmentAssembler = new AGALMiniAssembler();
-		final fragmentCode = fragmentAssembler.assemble(Context3DProgramType.FRAGMENT,
-			"tex ft0, v0, fs0 <2d, linear, clamp>\n" +
-			"mul oc, ft0, fc0\n"
-		);
-
-		final program = context3D.createProgram(AGAL);
-		program.upload(vertexCode, fragmentCode);
-
-		__c3dProgram = program;
-		return __c3dProgram;
-	}
-
-	private static function buildOrthoMatrix(width:Float, height:Float, out:Matrix3D):Matrix3D
-	{
-		final sx = width != 0.0 ? 2.0 / width : 0.0;
-		final sy = height != 0.0 ? -2.0 / height : 0.0;
-		final raw = out.rawData;
-		raw[0] = sx;   raw[1] = 0.0;  raw[2] = 0.0;  raw[3] = 0.0;
-		raw[4] = 0.0;  raw[5] = sy;   raw[6] = 0.0;  raw[7] = 0.0;
-		raw[8] = 0.0;  raw[9] = 0.0;  raw[10] = -1.0; raw[11] = 0.0;
-		raw[12] = -1.0; raw[13] = 1.0; raw[14] = 0.0; raw[15] = 1.0;
-		out.rawData = raw;
-		return out;
-	}
-
 	override public function draw():Void
 	{
 		if (alpha <= 0.0 || !visible || frames == null || tiles <= 0.0) return;
@@ -178,9 +122,6 @@ class TileRender extends FlxSprite
 	#if MODCHART_ALLOWED
 	private function tryDrawModchartMesh():Bool
 	{
-		final context3D = FlxG.stage?.context3D;
-		if (context3D == null || context3D.isBGFX) return false;
-
 		final pNote:Null<Note> = parentNote ?? ((this is Sustain) ? (cast this : Sustain).parent : null);
 		final state = PlayState.instance;
 		final modMgr = state?.modManager;
@@ -216,16 +157,23 @@ class TileRender extends FlxSprite
 		_offsetY = (swagWidth * 0.5) + yAdjustment - this.y;
 	}
 
+	private inline function ringPos(ring:Int, segsInTile:Int, clip:Float):Float
+	{
+		final tileIdx = FlxMath.minInt(Std.int(ring / segsInTile), tileCount - 1);
+		final start:Float = tileIdx == 0 ? clip : tileIdx;
+		return start + (tileIdx + 1 - start) * ((ring - tileIdx * segsInTile) / segsInTile);
+	}
+
 	private inline function allocateStripBuffers(rings:Int, segs:Int):Void
 	{
-		final neededVertices = rings << 1;
-		final neededFloats = neededVertices * 4;
+		final neededFloats = segs * 8;
 		final neededIndices = segs * 6;
 
 		if (_floatCapacity < neededFloats)
 		{
-			_floatCapacity = neededFloats + 256;
-			sustainInterleaved = new Vector<Float>(_floatCapacity, false);
+			_floatCapacity = neededFloats + 128;
+			sustainVertices = new Vector<Float>(_floatCapacity, false);
+			sustainUvtData = new Vector<Float>(_floatCapacity, false);
 		}
 		if (_indexCapacity < neededIndices)
 		{
@@ -241,7 +189,8 @@ class TileRender extends FlxSprite
 			spineNY = new Vector<Float>(cap, false);
 		}
 
-		sustainInterleaved.length = neededFloats;
+		sustainVertices.length = neededFloats;
+		sustainUvtData.length = neededFloats;
 		sustainIndices.length = neededIndices;
 	}
 
@@ -259,12 +208,9 @@ class TileRender extends FlxSprite
 		}
 		if (!hasVisibleCamera) return;
 
-		final context3D:Null<Context3D> = FlxG.stage?.context3D;
 		final parentGraphic = _frame?.parent;
-		final atlasTexture = parentGraphic?.bitmap?.getTexture(context3D);
-		final program = context3D != null ? ensureProgram(context3D) : null;
 
-		if (context3D == null || parentGraphic == null || atlasTexture == null || program == null || program.__shaderProgram == null || _frame == null)
+		if (parentGraphic == null || _frame == null)
 		{
 			for (camera in cameras)
 			{
@@ -280,10 +226,10 @@ class TileRender extends FlxSprite
 		final rawSegs = isPixel ? Math.floor(segmentsPerTile / zoom) : segmentsPerTile;
 		final segsPerTile = rawSegs < 1 ? 1 : rawSegs;
 
-		final totalSegs = FlxMath.minInt(MAX_TOTAL_SEGMENTS, FlxMath.maxInt(2, tileCount * segsPerTile));
+		final segsInTile = FlxMath.maxInt(1, FlxMath.minInt(segsPerTile, Std.int(MAX_TOTAL_SEGMENTS / tileCount)));
+		final totalSegs = tileCount * segsInTile;
 		final totalRings = totalSegs + 1;
-		final totalVertices = totalRings << 1;
-		final totalIndices = totalSegs * 6;
+		final clip = tileCount - tiles;
 
 		allocateStripBuffers(totalRings, totalSegs);
 
@@ -304,13 +250,9 @@ class TileRender extends FlxSprite
 		final oldActive = headNote.active;
 		headNote.active = true;
 
-		final invSegs = 1.0 / totalSegs;
-		final sign = flipY ? 1.0 : -1.0;
-
 		for (r in 0...totalRings)
 		{
-			final frac = r * invSegs;
-			final t = flipY ? (1.0 - frac) : frac;
+			final t = (ringPos(r, segsInTile, clip) - clip) / tiles;
 			final time = pointTimeBase + currentLengthMs * t;
 			final td = songPos - time;
 
@@ -323,34 +265,71 @@ class TileRender extends FlxSprite
 
 		for (r in 0...totalRings)
 		{
-			final prev = r > 0 ? r - 1 : 0;
-			final next = r < totalSegs ? r + 1 : totalSegs;
-
-			final dx = spineX[next] - spineX[prev];
-			final dy = spineY[next] - spineY[prev];
-			final lenSq = dx * dx + dy * dy;
-
-			if (lenSq > 0.000001)
+			var inX = 0.0;
+			var inY = 0.0;
+			if (r > 0)
 			{
-				final invLen = sign / Math.sqrt(lenSq);
-				spineNX[r] = -dy * invLen;
-				spineNY[r] = dx * invLen;
+				final dx = spineX[r] - spineX[r - 1];
+				final dy = spineY[r] - spineY[r - 1];
+				final len = Math.sqrt(dx * dx + dy * dy);
+				if (len > 0.001)
+				{
+					inX = dx / len;
+					inY = dy / len;
+				}
 			}
-			else
+
+			var outX = 0.0;
+			var outY = 0.0;
+			if (r < totalSegs)
 			{
-				spineNX[r] = sign;
+				final dx = spineX[r + 1] - spineX[r];
+				final dy = spineY[r + 1] - spineY[r];
+				final len = Math.sqrt(dx * dx + dy * dy);
+				if (len > 0.001)
+				{
+					outX = dx / len;
+					outY = dy / len;
+				}
+			}
+
+			final hasOut = outX != 0.0 || outY != 0.0;
+			final refX = hasOut ? outX : inX;
+			final refY = hasOut ? outY : inY;
+
+			var tx = inX + outX;
+			var ty = inY + outY;
+			var tLen = Math.sqrt(tx * tx + ty * ty);
+			if (tLen < 0.001)
+			{
+				tx = refX;
+				ty = refY;
+				tLen = Math.sqrt(tx * tx + ty * ty);
+			}
+
+			if (tLen < 0.001)
+			{
+				spineNX[r] = -1.0;
 				spineNY[r] = 0.0;
+				continue;
 			}
+
+			tx /= tLen;
+			ty /= tLen;
+
+			final miter = 1.0 / Math.max(0.35, tx * refX + ty * refY);
+			spineNX[r] = ty * miter;
+			spineNY[r] = -tx * miter;
 		}
 
 		final activeTail = tailFrame ?? _frame;
 		final invParentW = 1.0 / parentGraphic.width;
 		final invParentH = 1.0 / parentGraphic.height;
 
-		final uLeft = _frame.frame.x * invParentW;
-		final uRight = (_frame.frame.x + _frame.frame.width) * invParentW;
-		final u0 = flipX ? uRight : uLeft;
-		final u1 = flipX ? uLeft : uRight;
+		final bodyLeft = _frame.frame.x * invParentW;
+		final bodyRight = (_frame.frame.x + _frame.frame.width) * invParentW;
+		final tailLeft = activeTail.frame.x * invParentW;
+		final tailRight = (activeTail.frame.x + activeTail.frame.width) * invParentW;
 
 		final bodyV0 = _frame.frame.y * invParentH;
 		final bodyV1 = (_frame.frame.y + _frame.frame.height) * invParentH;
@@ -362,135 +341,88 @@ class TileRender extends FlxSprite
 		final tanX = hasSkew ? Math.tan(skew.x * FlxAngle.TO_RAD) : 0.0;
 		final tanY = hasSkew ? Math.tan(skew.y * FlxAngle.TO_RAD) : 0.0;
 
-		final hasSeparateTail = (tailFrame != null && tileCount > 1);
-		final tailStartTile = Math.max(0.0, tileCount - 1.0);
-
-		var fIdx = 0;
-		for (r in 0...totalRings)
-		{
-			final frac = r * invSegs;
-			final t = flipY ? (1.0 - frac) : frac;
-
-			final cx = spineX[r];
-			final cy = spineY[r];
-			final nx = spineNX[r] * halfWidth;
-			final ny = spineNY[r] * halfWidth;
-
-			var lx = cx - nx;
-			var ly = cy - ny;
-			var rx = cx + nx;
-			var ry = cy + ny;
-
-			if (hasSkew)
-			{
-				final slx = lx + ly * tanX;
-				final sly = ly + lx * tanY;
-				final srx = rx + ry * tanX;
-				final sry = ry + rx * tanY;
-				lx = slx; ly = sly;
-				rx = srx; ry = sry;
-			}
-
-			final posTiles = t * tiles;
-			var vCoord:Float;
-
-			if (hasSeparateTail && posTiles >= tailStartTile)
-			{
-				final localTailT = FlxMath.bound((posTiles - tailStartTile) / Math.max(0.0001, tiles - tailStartTile), 0.0, 1.0);
-				final tv = flipY ? (1.0 - localTailT) : localTailT;
-				vCoord = tailV0 + (tailV1 - tailV0) * tv;
-			}
-			else
-			{
-				final bodySpan = hasSeparateTail ? tailStartTile : tiles;
-				final bodyPos = hasSeparateTail ? Math.min(posTiles, bodySpan) : posTiles;
-				final fracInTile = bodyPos - Math.floor(bodyPos);
-				final isLastBodyTile = (Math.floor(bodyPos) == tileCount - 1) && (tiles < tileCount);
-				var localV = fracInTile;
-				if (isLastBodyTile)
-				{
-					final clipFrac = tileCount - tiles;
-					localV = clipFrac + fracInTile * (1.0 - clipFrac);
-				}
-				final bv = flipY ? (1.0 - localV) : localV;
-				vCoord = bodyV0 + (bodyV1 - bodyV0) * bv;
-			}
-
-			sustainInterleaved[fIdx++] = lx;
-			sustainInterleaved[fIdx++] = ly;
-			sustainInterleaved[fIdx++] = u0;
-			sustainInterleaved[fIdx++] = vCoord;
-
-			sustainInterleaved[fIdx++] = rx;
-			sustainInterleaved[fIdx++] = ry;
-			sustainInterleaved[fIdx++] = u1;
-			sustainInterleaved[fIdx++] = vCoord;
-		}
-
+		var vIdx = 0;
 		var iIdx = 0;
-		for (s in 0...totalSegs)
+		for (q in 0...totalSegs)
 		{
-			final bV = s << 1;
-			sustainIndices[iIdx++] = bV;
-			sustainIndices[iIdx++] = bV + 1;
-			sustainIndices[iIdx++] = bV + 2;
-			sustainIndices[iIdx++] = bV + 1;
-			sustainIndices[iIdx++] = bV + 3;
-			sustainIndices[iIdx++] = bV + 2;
+			final tileIdx = Std.int(q / segsInTile);
+			final isTail = tileIdx == tileCount - 1;
+
+			final leftU = isTail ? tailLeft : bodyLeft;
+			final rightU = isTail ? tailRight : bodyRight;
+			final u0 = flipX ? rightU : leftU;
+			final u1 = flipX ? leftU : rightU;
+			final v0 = isTail ? tailV0 : bodyV0;
+			final v1 = isTail ? tailV1 : bodyV1;
+
+			final baseVertex = q << 2;
+
+			for (e in 0...2)
+			{
+				final r = q + e;
+
+				final cx = spineX[r];
+				final cy = spineY[r];
+				final nx = spineNX[r] * halfWidth;
+				final ny = spineNY[r] * halfWidth;
+
+				var lx = cx - nx;
+				var ly = cy - ny;
+				var rx = cx + nx;
+				var ry = cy + ny;
+
+				if (hasSkew)
+				{
+					final slx = lx + ly * tanX;
+					final sly = ly + lx * tanY;
+					final srx = rx + ry * tanX;
+					final sry = ry + rx * tanY;
+					lx = slx; ly = sly;
+					rx = srx; ry = sry;
+				}
+
+				final local = FlxMath.bound(ringPos(r, segsInTile, clip) - tileIdx, 0.0, 1.0);
+				final vCoord = v0 + (v1 - v0) * (flipY ? 1.0 - local : local);
+
+				sustainVertices[vIdx] = lx;
+				sustainUvtData[vIdx++] = u0;
+				sustainVertices[vIdx] = ly;
+				sustainUvtData[vIdx++] = vCoord;
+
+				sustainVertices[vIdx] = rx;
+				sustainUvtData[vIdx++] = u1;
+				sustainVertices[vIdx] = ry;
+				sustainUvtData[vIdx++] = vCoord;
+			}
+
+			sustainIndices[iIdx++] = baseVertex;
+			sustainIndices[iIdx++] = baseVertex + 1;
+			sustainIndices[iIdx++] = baseVertex + 2;
+			sustainIndices[iIdx++] = baseVertex + 1;
+			sustainIndices[iIdx++] = baseVertex + 3;
+			sustainIndices[iIdx++] = baseVertex + 2;
 		}
 
-		if (__c3dVertexBuffer == null || __c3dVertexCapacity < totalVertices)
-		{
-			__c3dVertexBuffer?.dispose();
-			__c3dVertexCapacity = Std.int(Math.max(totalVertices, 128));
-			__c3dVertexBuffer = context3D.createVertexBuffer(__c3dVertexCapacity, 4, Context3DBufferUsage.DYNAMIC_DRAW);
-		}
-		if (__c3dIndexBuffer == null || __c3dIndexCapacity < totalIndices)
-		{
-			__c3dIndexBuffer?.dispose();
-			__c3dIndexCapacity = Std.int(Math.max(totalIndices, 192));
-			__c3dIndexBuffer = context3D.createIndexBuffer(__c3dIndexCapacity, Context3DBufferUsage.STATIC_DRAW);
-		}
+		sharedColorTransform.redMultiplier = colorTransform?.redMultiplier ?? 1.0;
+		sharedColorTransform.greenMultiplier = colorTransform?.greenMultiplier ?? 1.0;
+		sharedColorTransform.blueMultiplier = colorTransform?.blueMultiplier ?? 1.0;
+		sharedColorTransform.redOffset = colorTransform?.redOffset ?? 0.0;
+		sharedColorTransform.greenOffset = colorTransform?.greenOffset ?? 0.0;
+		sharedColorTransform.blueOffset = colorTransform?.blueOffset ?? 0.0;
+		sharedColorTransform.alphaOffset = colorTransform?.alphaOffset ?? 0.0;
 
-		__c3dVertexBuffer.uploadFromVector(sustainInterleaved, 0, totalVertices);
-		__c3dIndexBuffer.uploadFromVector(sustainIndices, 0, totalIndices);
-
-		final rMult = colorTransform?.redMultiplier ?? 1.0;
-		final gMult = colorTransform?.greenMultiplier ?? 1.0;
-		final bMult = colorTransform?.blueMultiplier ?? 1.0;
 		final baseAlpha = colorTransform?.alphaMultiplier ?? 1.0;
-
-		context3D.setCulling(Context3DTriangleFace.NONE);
-		context3D.setDepthTest(false, ALWAYS);
-		context3D.setBlendFactors(ONE, ONE_MINUS_SOURCE_ALPHA);
-		context3D.setProgram(program);
-		context3D.setTextureAt(0, atlasTexture);
-		context3D.setVertexBufferAt(0, __c3dVertexBuffer, 0, Context3DVertexBufferFormat.FLOAT_2);
-		context3D.setVertexBufferAt(1, __c3dVertexBuffer, 2, Context3DVertexBufferFormat.FLOAT_2);
 
 		for (camera in cameras)
 		{
 			if (camera == null || !camera.visible || !camera.exists || camera.alpha <= 0.0) continue;
 
-			final camW = Math.max(1.0, camera.width * camera.zoom);
-			final camH = Math.max(1.0, camera.height * camera.zoom);
-			buildOrthoMatrix(camW, camH, sharedMatrix3D);
+			sharedColorTransform.alphaMultiplier = baseAlpha * camera.alpha;
+			getScreenPosition(_point, camera);
 
-			sharedColorVec[0] = rMult;
-			sharedColorVec[1] = gMult;
-			sharedColorVec[2] = bMult;
-			sharedColorVec[3] = alpha * baseAlpha * camera.alpha;
-
-			context3D.setProgramConstantsFromMatrix(Context3DProgramType.VERTEX, 0, sharedMatrix3D, true);
-			context3D.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 0, sharedColorVec, 1);
-
-			context3D.drawTriangles(__c3dIndexBuffer, 0, totalSegs * 2);
+			camera.drawTriangles(parentGraphic, sustainVertices, sustainIndices, sustainUvtData, null, _point, blend, false, antialiasing,
+				sharedColorTransform, shader);
 		}
-
-		context3D.setVertexBufferAt(0, null);
-		context3D.setVertexBufferAt(1, null);
-		context3D.setTextureAt(0, null);
-		context3D.setProgram(null);
 	}
 	#end
 
@@ -647,7 +579,8 @@ class TileRender extends FlxSprite
 
 		skew = FlxDestroyUtil.put(skew);
 
-		sustainInterleaved = null;
+		sustainVertices = null;
+		sustainUvtData = null;
 		sustainIndices = null;
 
 		super.destroy();

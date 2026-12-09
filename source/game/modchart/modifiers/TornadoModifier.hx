@@ -63,25 +63,24 @@ class TornadoModifier extends NoteModifier {
             return pos;
 
         // Get key count from receptors array
-        var keyCount = modMgr.receptors[player].length;
-        var bWideField = keyCount > 4;
-        var iTornadoWidth = bWideField ? 4 : 3;
+        final keyCount = modMgr.receptors[player]?.length ?? 4;
+        final iTornadoWidth = keyCount > 4 ? 4 : 3;
 
-        var iColNum = data;
-        var iStartCol = iColNum - iTornadoWidth;
-        var iEndCol = iColNum + iTornadoWidth;
-        iStartCol = Math.round(MathUtil.clamp(iStartCol, 0, keyCount));
-        iEndCol = Math.round(MathUtil.clamp(iEndCol, 0, keyCount));
+        final iStartCol = Std.int(MathUtil.clamp(data - iTornadoWidth, 0, keyCount - 1));
+        final iEndCol = Std.int(MathUtil.clamp(data + iTornadoWidth, 0, keyCount - 1));
 
         // Calculate base X offset based on note position
-        var arrowSize = Note.swagWidth;
-        var fXOffset = ((arrowSize * 1.5) - (arrowSize * iColNum));
+        final arrowSize = Note.swagWidth;
+        final center = (keyCount - 1) * 0.5;
 
-        var fMinX = -fXOffset;
-        var fMaxX = fXOffset;
+        final fMinX = (iStartCol - center) * arrowSize;
+        final fMaxX = (iEndCol - center) * arrowSize;
+        final fRealPixelOffset = (data - center) * arrowSize;
 
-        final fRealPixelOffset = fXOffset;
-        var fPositionBetween = MathUtil.scale(fRealPixelOffset, fMinX, fMaxX, -1, 1);
+        if (fMaxX - fMinX < 0.001)
+            return pos;
+
+        final fPositionBetween = MathUtil.clamp(MathUtil.scale(fRealPixelOffset, fMinX, fMaxX, -1, 1), -1, 1);
 
         // Calculate rotation angle based on visual distance
         var fRads = Math.acos(fPositionBetween);
@@ -91,7 +90,7 @@ class TornadoModifier extends NoteModifier {
         final fAdjustedPixelOffset = MathUtil.scale(Math.cos(fRads), -1, 1, fMinX, fMaxX);
 
         // Apply tornado effect with intensity
-        pos.x -= (fAdjustedPixelOffset - fRealPixelOffset) * tornado;
+        pos.x += (fAdjustedPixelOffset - fRealPixelOffset) * tornado;
 
         return pos;
     }

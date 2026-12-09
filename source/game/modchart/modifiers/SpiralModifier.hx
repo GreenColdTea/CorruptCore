@@ -1,5 +1,6 @@
 package game.modchart.modifiers;
 
+import flixel.FlxG;
 import flixel.math.FlxMath;
 import math.Vector3;
 import game.modchart.NoteModifier;
@@ -27,22 +28,24 @@ class SpiralModifier extends NoteModifier {
         final spiralY = getSubmodValue("spiralY", player);
         final spiralZ = getSubmodValue("spiralZ", player);
 
+        final beatDiff = tDiff / Conductor.crochet;
+
         if (spiralX != 0) {
             final offset = getSubmodValue("spiralXOffset", player);
             final period = getSubmodValue("spiralXPeriod", player);
-            pos.x += tDiff * spiralX * Math.cos((period + 1) * tDiff + offset);
+            pos.x += diff * spiralX * Math.cos((period + 1) * beatDiff * Math.PI + offset);
         }
 
         if (spiralY != 0) {
             final offset = getSubmodValue("spiralYOffset", player);
             final period = getSubmodValue("spiralYPeriod", player);
-            pos.y += tDiff * spiralY * Math.sin((period + 1) * tDiff + offset);
+            pos.y += diff * spiralY * Math.sin((period + 1) * beatDiff * Math.PI + offset);
         }
 
         if (spiralZ != 0) {
             final offset = getSubmodValue("spiralZOffset", player);
             final period = getSubmodValue("spiralZPeriod", player);
-            pos.z += tDiff * spiralZ * Math.sin((period + 1) * tDiff + offset);
+            pos.z += (diff / FlxG.height) * spiralZ * 0.16 * Math.sin((period + 1) * beatDiff * Math.PI + offset);
         }
 
         final schmovinSpiralX = getSubmodValue("schmovinSpiralX", player);
