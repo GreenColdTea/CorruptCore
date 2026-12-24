@@ -40,6 +40,7 @@ import android.os.BatteryManager as AndroidBatteryManager;
 import psych.ui.*;
 
 import game.backend.ClientPrefs;
+import game.backend.FunkinCache;
 import game.backend.utils.CoolUtil;
 import game.backend.utils.MemoryUtil;
 
@@ -56,10 +57,6 @@ import flxgif.*;
 import flixel.sound.filters.*;
 #end
 
-#if away3d
-import away3d.*;
-#end
-
 //mb lol
 #if haxeui_flixel
 import haxe.ui.backend.flixel.UIState;
@@ -68,6 +65,7 @@ import haxe.ui.backend.flixel.UIState;
 // Windows API
 #if sl_windows_api
 import winapi.*;
+import winapi.gdi.*;
 #end
 
 #if sys

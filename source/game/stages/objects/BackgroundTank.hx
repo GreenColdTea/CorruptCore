@@ -8,10 +8,9 @@ class BackgroundTank extends BGSprite
 	public var tankAngle:Float = 0;
 	public function new()
 	{
-		super('bgs/tankman/tankRolling', 0, 0, 0.5, 0.5, ['BG tank w lighting'], true);
+		super('tankman/tankRolling', 0, 0, 0.5, 0.5, ['BG tank w lighting'], true);
 		tankSpeed = FlxG.random.float(5, 7);
 		tankAngle = FlxG.random.int(-90, 45);
-		antialiasing = ClientPrefs.globalAntialiasing;
 	}
 
 	override function update(elapsed:Float)

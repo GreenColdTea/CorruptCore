@@ -126,13 +126,6 @@ class VisualsUISubState extends BaseOptionsMenu
 		addOption(option);
 		#end
 
-		var option:Option = new Option('Combo Stacking',
-			"If unchecked, Ratings and Combo won't stack, saving on System Memory and making them easier to read",
-			'comboStacking',
-			'bool',
-			true);
-		addOption(option);
-
 		super();
 	}
 
@@ -142,7 +135,7 @@ class VisualsUISubState extends BaseOptionsMenu
 		if(ClientPrefs.pauseMusic == 'None')
 			FlxG.sound.music.volume = 0;
 		else
-			FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.pauseMusic)));
+			FlxG.sound.playMusic(Paths.music(SongUtil.formatToSongPath(ClientPrefs.pauseMusic)));
 
 		changedMusic = true;
 	}

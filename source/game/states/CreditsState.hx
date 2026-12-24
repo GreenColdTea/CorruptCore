@@ -79,9 +79,6 @@ class CreditsState extends MusicBeatState
 
 	override function create()
 	{
-		Paths.clearStoredMemory();
-		Paths.clearUnusedMemory();
-		
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("In the Menus", null);
 		#end
@@ -89,11 +86,9 @@ class CreditsState extends MusicBeatState
 		persistentUpdate = true;
 		initializeCredits();
 
-		if (!isSoftcodedState()) {
-			if(FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			
-			createInterface();
-		}
+		if(!FlxG.sound.music.playing) FlxG.sound.playMusic(Paths.music('freakyMenu'));
+		
+		createInterface();
 
 		super.create();
 	}
@@ -112,16 +107,15 @@ class CreditsState extends MusicBeatState
 	{
 		processedMods = [];
 
-		// load from mods list file
-		var modsListPath = Paths.txt('modsList');
-		if (FileSystem.exists(modsListPath))
+		final modsListPath = Paths.txt('modsList', false);
+		if (FileUtil.exists(modsListPath))
 		{
-			var modEntries = CoolUtil.coolTextFile(modsListPath);
+			final modEntries = CoolUtil.coolTextFile(modsListPath);
 			for (entry in modEntries)
 			{
 				if (modEntries.length > 1 && entry.length > 0)
 				{
-					var modData = entry.split('|');
+					final modData = entry.split('|');
 					if (!Mods.ignoreModFolders.contains(modData[0].toLowerCase()) && !processedMods.contains(modData[0]))
 					{
 						if (modData[1] == '1')
@@ -133,31 +127,26 @@ class CreditsState extends MusicBeatState
 			}
 		}
 
-		// load from mod directories
-		var modFolders = Mods.getModDirectories();
+		final modFolders = Mods.getModDirectories();
 		modFolders.push('');
-		for (folder in modFolders)
-		{
-			addModCredits(folder);
-		}
+		for (folder in modFolders) addModCredits(folder);
 	}
 
 	function addModCredits(folder:String)
 	{
 		if (processedMods.contains(folder)) return;
 
-		var creditsFile = folder != null && folder.trim().length > 0 
+		final creditsFile = (folder != null && folder.trim().length > 0) 
 			? Mods.getModPath(folder + '/data/credits.txt')
 			: Mods.getModPath('data/credits.txt');
 
-		if (FileSystem.exists(creditsFile))
+		if (FileUtil.exists(creditsFile))
 		{
-			var fileContent = File.getContent(creditsFile).split('\n');
+			final fileContent = FileUtil.getContent(creditsFile).split('\n');
 			for (line in fileContent)
 			{
-				var creditEntry = line.replace('\\n', '\n').split("::");
-				if (creditEntry.length >= 5) 
-					creditEntry.push(folder);
+				final creditEntry = line.replace('\\n', '\n').split("::");
+				if (creditEntry.length >= 5) creditEntry.push(folder);
 				creditsList.push(creditEntry);
 			}
 			creditsList.push(['']);
@@ -214,10 +203,8 @@ class CreditsState extends MusicBeatState
 		if (entry[5] != null)
 			Mods.currentModDirectory = entry[5];
 
-		var icon = new AttachedSprite('credits/' + entry[1]);
-
-		if(#if sys !FileSystem #else !OpenFlAssets #end .exists(Paths.getPath('images/credits/${entry[1]}.png', IMAGE, null, true))) 
-			icon = new AttachedSprite('credits/missing_icon');
+		var iconPath = 'credits/' + entry[1];
+		var icon = new AttachedSprite(Paths.image(iconPath) != null ? iconPath : 'credits/missing_icon');
 
 		icon.xAdd = text.width + 10;
 		icon.sprTracker = text;
@@ -258,15 +245,8 @@ class CreditsState extends MusicBeatState
 
 		if (!isQuitting)
 		{
-			if (!isSoftcodedState())
-			{
-				handleInput(elapsed);
-				updateMenuItems(elapsed);
-			}
-			else if (controls.BACK)
-			{
-				exitState();
-			}
+			handleInput(elapsed);
+			updateMenuItems(elapsed);
 		}
 
 		super.update(elapsed);
@@ -360,8 +340,6 @@ class CreditsState extends MusicBeatState
 
 	function changeSelection(change:Int = 0)
 	{
-		if (isSoftcodedState()) return;
-
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 		
 		do {
@@ -420,8 +398,6 @@ class CreditsState extends MusicBeatState
 
 	function getCurrentBackgroundColor():Int
 	{
-		if (isSoftcodedState()) return FlxColor.BLACK;
-
 		var colorString = creditsList[curSelected][4];
 		if (!colorString.startsWith('0x'))
 		{
@@ -432,7 +408,16 @@ class CreditsState extends MusicBeatState
 
 	function isUnselectable(index:Int):Bool
 	{
-		if (isSoftcodedState()) return true;
 		return creditsList[index].length <= 1;
 	}
+
+	override function destroy()
+    {
+        #if MODS_ALLOWED
+        Mods.pushGlobalMods();
+        #end
+		WeekData.loadTheFirstEnabledMod();
+        
+        super.destroy();
+    }
 }

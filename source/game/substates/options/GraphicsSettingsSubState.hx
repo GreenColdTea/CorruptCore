@@ -34,10 +34,8 @@ using StringTools;
 
 class GraphicsSettingsSubState extends BaseOptionsMenu
 {
-	#if !html5
 	private var framerateOption:Option;
 	private var unlimitedFPSOption:Option;
-	#end
 
 	public function new()
 	{
@@ -58,7 +56,7 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 			'bool',
 			true);
 		option.showBoyfriend = true;
-		option.onChange = onChangeAntiAliasing;
+		option.onChange = () -> FlxSprite.defaultAntialiasing = ClientPrefs.globalAntialiasing;
 		addOption(option);
 
 		var option:Option = new Option('Shaders',
@@ -75,16 +73,22 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 			false);
 		addOption(option);
 		option.onChange = () -> {
-			var vsyncMode:WindowVSyncMode = ClientPrefs.vsync ? WindowVSyncMode.ON : WindowVSyncMode.OFF;
+			final vsyncMode:WindowVSyncMode = ClientPrefs.vsync ? WindowVSyncMode.ON : WindowVSyncMode.OFF;
 			Lib.application.window.setVSyncMode(vsyncMode);
+
+			if (ClientPrefs.vsync) {
+				final targetFPS = Lib.application.window.displayMode.refreshRate ?? 60;
+				FlxG.drawFramerate = targetFPS;
+				FlxG.updateFramerate = targetFPS;
+			} else {
+				onChangeUnlimitedFPS();
+			}
+
 			FlxG.save.flush();
 			
-			#if !html5
 			updateFramerateVisibility();
-			#end
 		}
 
-		#if !html5
 		var option:Option = new Option('Unlimited FPS',
 			'If checked, removes FPS cap for maximum performance.\nMay cause high CPU/GPU usage.',
 			'unlimitedFPS',
@@ -106,25 +110,20 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		option.maxValue = 360;
 		option.displayFormat = '%v FPS';
 		option.onChange = onChangeFramerate;
-		#end
 
 		super();
 		
-		#if !html5
 		updateFramerateVisibility();
-		#end
 	}
 
 	function onChangeLowQuality()
     {
         FlxG.stage.quality = ClientPrefs.lowQuality ? LOW : BEST;
-        onChangeAntiAliasing();
     }
 
-	#if !html5
 	private function updateFramerateVisibility():Void
 	{
-		var shouldHide = ClientPrefs.vsync || ClientPrefs.unlimitedFPS;
+		var shouldHide:Bool = ClientPrefs.vsync || ClientPrefs.unlimitedFPS;
 		framerateOption.visible = !shouldHide;
 		framerateOption.active = !shouldHide;
 
@@ -148,25 +147,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		
 		updateFramerateVisibility();
 		ClientPrefs.saveSettings();
-	}
-	#end
-
-	//stupid hl fix
-	function onChangeAntiAliasing()
-	{
-		for (sprite in members)
-		{
-			if (sprite != null)
-			{
-				switch (Type.getClass(sprite))
-				{
-					case FlxSprite:
-						var flxSprite:FlxSprite = cast(sprite, FlxSprite);
-						flxSprite.antialiasing = ClientPrefs.globalAntialiasing;
-					default:
-				}
-			}
-		}
 	}
 
 	function onChangeFramerate()

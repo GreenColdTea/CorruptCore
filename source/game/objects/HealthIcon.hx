@@ -12,6 +12,8 @@ class HealthIcon extends FlxSprite
 	public var targetScale:Float = 1;
 	public var lerpSpeed:Float = 7;
 	public var autoUpdateScale:Bool = true;
+	
+	public var bobbingEnabled:Bool = true;
 
 	public function new(char:String = 'face', isPlayer:Bool = false, ?allowGPU:Bool = false)
 	{
@@ -28,7 +30,7 @@ class HealthIcon extends FlxSprite
 		if (sprTracker != null)
 			setPosition(sprTracker.x + sprTracker.width + 12, sprTracker.y - 30);
 
-		if (autoUpdateScale)
+		if (autoUpdateScale && bobbingEnabled)
 			updateIconScale(elapsed);
 	}
 
@@ -38,7 +40,7 @@ class HealthIcon extends FlxSprite
 	 */
 	public function updateIconScale(elapsed:Float):Void
 	{
-		if (scale.x != targetScale || scale.y != targetScale)
+		if (bobbingEnabled && (scale.x != targetScale || scale.y != targetScale))
 		{
 			var lerpVal:Float = FlxMath.lerp(scale.x, targetScale, 1 - Math.exp(-elapsed * lerpSpeed));
 			scale.set(lerpVal, lerpVal);
@@ -52,7 +54,8 @@ class HealthIcon extends FlxSprite
 	 */
 	public function setTargetScale(newScale:Float):Void
 	{
-		targetScale = newScale;
+		if (bobbingEnabled)
+			targetScale = newScale;
 	}
 
 	/**
@@ -62,30 +65,60 @@ class HealthIcon extends FlxSprite
 	 */
 	public function flash(flashScale:Float = 1.15, resetScale:Float = 1):Void
 	{
-		scale.set(flashScale, flashScale);
-		targetScale = resetScale;
-		updateHitbox();
+		if (bobbingEnabled)
+		{
+			scale.set(flashScale, flashScale);
+			targetScale = resetScale;
+			updateHitbox();
+		}
 	}
 
-	private var iconOffsets:Array<Float> = [0, 0];
-	public function changeIcon(char:String, ?allowGPU:Bool = false) {
-		if(this.char != char) {
-			var name:String = 'icons/' + char;
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
+	/**
+	 * Enables or disables bobbing animation
+	 * @param enabled Whether bobbing should be enabled
+	 */
+	public function setBobbingEnabled(enabled:Bool):Void
+	{
+		bobbingEnabled = enabled;
+		if (!enabled)
+		{
+			scale.set(1, 1);
+			targetScale = 1;
+			updateHitbox();
+		}
+	}
+
+	var iconOffsets:Array<Float> = [0, 0];
+	public function changeIcon(char:String, ?allowGPU:Bool = false) 
+	{
+		if (this.char != char) {
+			var usedName:String = 'icons/$char';
+			var graphic:flixel.graphics.FlxGraphic = Paths.image(usedName, allowGPU);
+
+			if (graphic == null) {
+				usedName = 'icons/icon-$char';
+				graphic = Paths.image(usedName, allowGPU);
+			}
 			
-			var graphic = Paths.image(name, allowGPU);
+			if (graphic == null) {
+				usedName = 'icons/icon-face';
+				graphic = Paths.image(usedName, allowGPU);
+			}
+
 			var iSize:Float = Math.round(graphic.width / graphic.height);
 			loadGraphic(graphic, true, Math.floor(graphic.width / iSize), Math.floor(graphic.height));
+			
 			iconOffsets[0] = (width - 150) / iSize;
 			iconOffsets[1] = (height - 150) / iSize;
+
+			scale.set(targetScale, targetScale);
 			updateHitbox();
 
-			animation.add(char, [for(i in 0...frames.frames.length) i], 0, false, isPlayer);
+			animation.add(char, [for (i in 0...frames.frames.length) i], 0, false, isPlayer);
 			animation.play(char);
+			
 			this.char = char;
-
-			antialiasing = char.endsWith('-pixel') ? false : ClientPrefs.globalAntialiasing;
+			antialiasing = (char.endsWith('-pixel') ? false : ClientPrefs.globalAntialiasing);
 		}
 	}
 

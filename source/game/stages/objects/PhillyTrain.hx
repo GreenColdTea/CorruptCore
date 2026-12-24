@@ -3,13 +3,12 @@ package game.stages.objects;
 class PhillyTrain extends BGSprite
 {
 	public var sound:FlxSound;
-	public function new(x:Float = 0, y:Float = 0, image:String = 'bgs/philly/train', sound:String = 'train_passes')
+	public function new(x:Float = 0, y:Float = 0, image:String = 'philly/train', sound:String = 'train_passes')
 	{
 		super(image, x, y);
 		active = true; //Allow update
-		antialiasing = ClientPrefs.globalAntialiasing;
 
-		this.sound = new FlxSound().loadEmbedded(Paths.sound(sound));
+		this.sound = new FlxSound().load(Paths.sound(sound));
 		FlxG.sound.list.add(this.sound);
 	}
 

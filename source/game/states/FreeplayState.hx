@@ -50,10 +50,8 @@ class FreeplayState extends MusicBeatState
 
 	override function create()
 	{
-		Paths.clearStoredMemory();
-		Paths.clearUnusedMemory();
-		
 		persistentUpdate = true;
+		
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
 
@@ -63,13 +61,11 @@ class FreeplayState extends MusicBeatState
 
 		loadAvailableSongs();
 
-		if (!isSoftcodedState())
-		{
-			if(FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			
-			createMenuInterface();
-			setupNavigation();
-		}
+		if(FlxG.sound.music == null || !FlxG.sound.music.playing) 
+			FlxG.sound.playMusic(Paths.music('freakyMenu'));
+		
+		createMenuInterface();
+		setupNavigation();
 
 		super.create();
 	}
@@ -106,7 +102,6 @@ class FreeplayState extends MusicBeatState
 	function createBackground()
 	{
 		background = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		background.antialiasing = ClientPrefs.globalAntialiasing;
 		background.screenCenter();
 		add(background);
 
@@ -174,13 +169,8 @@ class FreeplayState extends MusicBeatState
 		textBackground.alpha = 0.6;
 		add(textBackground);
 
-		#if PRELOAD_ALL
-		var helpString = "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.";
+		var helpString = "Press SPACE to play the instrumental / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.";
 		var textSize = 16;
-		#else
-		var helpString = "Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.";
-		var textSize = 18;
-		#end
 
 		helpText = new FlxText(textBackground.x, textBackground.y + 4, FlxG.width, helpString, textSize);
 		helpText.setFormat(Paths.font("vcr.ttf"), textSize, FlxColor.WHITE, RIGHT);
@@ -199,9 +189,7 @@ class FreeplayState extends MusicBeatState
 
 	override function closeSubState()
 	{
-		if (!isSoftcodedState())
-			updateSelection(0, false);
-		
+		updateSelection(0, false);
 		persistentUpdate = true;
 		super.closeSubState();
 	}
@@ -223,11 +211,8 @@ class FreeplayState extends MusicBeatState
 		if (FlxG.sound.music?.volume < 0.7)
 			FlxG.sound.music.volume += 0.5 * FlxG.elapsed;
 
-		if (!isSoftcodedState())
-		{
-			updateScoreDisplay(elapsed);
-			handleInput(elapsed);
-		}
+		updateScoreDisplay(elapsed);
+		handleInput(elapsed);
 
 		super.update(elapsed);
 	}
@@ -302,10 +287,10 @@ class FreeplayState extends MusicBeatState
 				}
 			}
 
-			if (FlxG.mouse.wheel != 0)
+			if (FlxG.mouse.deltaWheel.y != 0)
 			{
 				FlxG.sound.play(Paths.sound('scrollMenu'), 0.2);
-				changeSelection(-shiftMultiplier * FlxG.mouse.wheel, false);
+				changeSelection(-shiftMultiplier * Math.round(FlxG.mouse.deltaWheel.y), false);
 				updateDifficulty();
 			}
 		}
@@ -329,6 +314,7 @@ class FreeplayState extends MusicBeatState
 		{
 			persistentUpdate = false;
 			colorTween?.cancel();
+			WeekData.loadTheFirstEnabledMod();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			FlxG.switchState(() -> new MainMenuState());
 		}
@@ -355,7 +341,6 @@ class FreeplayState extends MusicBeatState
 
 	function previewSong()
 	{
-		#if PRELOAD_ALL
 		if (instPlaying != curSelected)
 		{
 			FlxG.sound.music.volume = 0;
@@ -366,14 +351,13 @@ class FreeplayState extends MusicBeatState
 			FlxG.sound?.playMusic(Paths.inst(PlayState.SONG.song), 0.7);
 			instPlaying = curSelected;
 		}
-		#end
 	}
 
 	function startSong(shiftPressed:Bool)
 	{
 		persistentUpdate = false;
 
-		var songPath = Paths.formatToSongPath(songs[curSelected].songName);
+		var songPath = SongUtil.formatToSongPath(songs[curSelected].songName);
 		var formattedSong = Highscore.formatSong(songPath, curDifficulty);
 
 		PlayState.SONG = Song.loadFromJson(formattedSong, songPath);
@@ -524,6 +508,15 @@ class FreeplayState extends MusicBeatState
 		scoreBackground.x = FlxG.width - (scoreBackground.scale.x / 2);
 		difficultyText.x = Std.int(scoreBackground.x + (scoreBackground.width / 2) - (difficultyText.width / 2));
 	}
+
+	override function destroy()
+    {
+        #if MODS_ALLOWED
+        Mods.pushGlobalMods();
+        #end
+        
+        super.destroy();
+    }
 }
 
 class SongMetadata

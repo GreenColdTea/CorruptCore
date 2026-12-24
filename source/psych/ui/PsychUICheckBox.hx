@@ -3,7 +3,7 @@ package psych.ui;
 import openfl.ui.Mouse;
 import openfl.ui.MouseCursor;
 
-class PsychUICheckBox extends FlxSpriteGroup
+class PsychUICheckBox extends PsychUIGroup
 {
 	@:unreflective
 	public static final CLICK_EVENT = 'checkbox_click';
@@ -35,10 +35,11 @@ class PsychUICheckBox extends FlxSpriteGroup
 
 	public function boxGraphic()
 	{
-		box.loadGraphic(Paths.image('checkbox', 'psych-ui'), true, 16, 16);
+		box.loadGraphic(Paths.image('checkbox', 'psych-ui').bitmap, true, 16, 16);
 		box.animation.add('false', [0]);
 		box.animation.add('true', [1]);
 		box.animation.play('false');
+		box.antialiasing = false;
 	}
 
 	public var broadcastCheckBoxEvent:Bool = true;

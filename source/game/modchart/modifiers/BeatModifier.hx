@@ -26,7 +26,7 @@ class BeatModifier extends NoteModifier {
      * @param beat Current beat with decimal precision
      * @param pos Current position vector to modify
      * @param data Note direction/column
-     * @param player Player index (0 = BF, 1 = Dad, -1 = Both)
+     * @param player Player index (0 = Player, 1 = Opponent, -1 = Both)
      * @param obj The game object (note or receptor)
      * @return Modified position vector with beat wobble applied
      */
@@ -45,7 +45,7 @@ class BeatModifier extends NoteModifier {
             return pos;
         }
 
-        var wobbleAmount = calculateBeatWobble(visualDiff);
+        var wobbleAmount = calculateBeatWobble(visualDiff, beat);
         pos.x += getValue(player) * wobbleAmount;
         
         return pos;
@@ -55,13 +55,12 @@ class BeatModifier extends NoteModifier {
      * Calculates the horizontal wobble amount based on current beat progression
      * Uses smooth acceleration and deceleration for natural movement
      */
-    private function calculateBeatWobble(visualDiff:Float):Float {
+    private function calculateBeatWobble(visualDiff:Float, beat:Float):Float {
         // Animation timing constants
         final ACCELERATION_TIME:Float = 0.3;  // Time spent accelerating (in beats)
         final TOTAL_CYCLE_TIME:Float = 0.7;   // Total beat cycle time (in beats)
 
-        @:privateAccess
-        var currentBeat:Float = PlayState.instance.curBeat + ACCELERATION_TIME;
+        var currentBeat:Float = beat + ACCELERATION_TIME;
 
         // Don't apply effect for negative beats (before song starts)
         if (currentBeat < 0) {
@@ -76,7 +75,7 @@ class BeatModifier extends NoteModifier {
         }
 
         var wobbleIntensity = calculateWobbleIntensity(beatProgress, ACCELERATION_TIME, TOTAL_CYCLE_TIME);
-        var directionalShift = applyWobbleDirection(wobbleIntensity, visualDiff);
+        var directionalShift = applyWobbleDirection(wobbleIntensity, visualDiff, currentBeat);
         
         return directionalShift;
     }
@@ -120,9 +119,8 @@ class BeatModifier extends NoteModifier {
      * Applies directional and positional factors to the wobble intensity
      * Creates the final horizontal shift value
      */
-    private function applyWobbleDirection(wobbleIntensity:Float, visualDiff:Float):Float {
-        @:privateAccess
-        var isEvenBeat = (PlayState.instance.curBeat % 2) != 0;
+    private function applyWobbleDirection(wobbleIntensity:Float, visualDiff:Float, currentBeat:Float):Float {
+        var isEvenBeat = (Math.floor(currentBeat) % 2) != 0;
         
         // Alternate direction on even/odd beats
         if (isEvenBeat) {
@@ -131,7 +129,7 @@ class BeatModifier extends NoteModifier {
 
         // Apply sine wave based on visual position for wave-like effect
         var baseShift = 40 * wobbleIntensity;
-        var waveEffect = FlxMath.fastSin((visualDiff / 30) + Math.PI / 2);
+        var waveEffect = Math.sin((visualDiff / 30) + Math.PI / 2);
         
         return baseShift * waveEffect;
     }

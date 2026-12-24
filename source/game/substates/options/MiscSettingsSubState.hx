@@ -41,6 +41,24 @@ class MiscSettingsSubState extends BaseOptionsMenu
 		title = 'Misc';
 		rpcTitle = 'Misc Settings Menu';
 
+		#if mobile
+		var option:Option = new Option('Borderless Screen', //Name
+			'If checked, the game window will be resized to remove black borders(16:9)', //Description
+			'noBordersScreen', //Save data variable name
+			'bool', //Variable type
+			false); //Default value
+		option.onChange = () -> FlxG.scaleMode = ClientPrefs.noBordersScreen ? new flixel.system.scaleModes.BaseScaleMode() : new flixel.system.scaleModes.RatioScaleMode();
+		addOption(option);
+		#end
+
+		var option:Option = new Option('Streamed Audio',
+			"If enabled, all sounds loaded via string paths will use streaming.\nRequires restart to take full effect.\nReduces RAM usage but may cause slight CPU load.",
+			'useStreamingAudio',
+			'bool',
+			false);
+		addOption(option);
+		option.onChange = () -> FlxG.sound.useStreamingForAll = ClientPrefs.useStreamingAudio;
+
 		var option:Option = new Option('Adaptive Caching',
 			"If checked, it will use your GPU with RAM to cache sprites.\nTurn it on, if you have a good GPU.",
 			'adaptiveCache',
@@ -51,7 +69,7 @@ class MiscSettingsSubState extends BaseOptionsMenu
 		option.onChange = updateCacheOptionsVisibility;
 
 		var option:Option = new Option('GPU Caching',
-			"The same is above but GPU only.",
+			"The same as above but GPU only.",
 			'cacheOnGPU',
 			'bool',
 			false);
@@ -60,11 +78,11 @@ class MiscSettingsSubState extends BaseOptionsMenu
 		option.onChange = updateCacheOptionsVisibility;
 
 		var option:Option = new Option('Colorblind Mode:',
-			"What type of colorblind are you?",
+			"What type of colorblind filter to apply?",
 			'colorBlindMode',
 			'string',
 			'None',
-			['None', 'Deutranopia', 'Protanopia', 'Tritanopia', 'Protanomaly', 'Deuteranomaly', 'Tritanomaly', 'Rod monochromacy', 'Cone monochromacy']);
+			['None'].concat(Main.COLORBLIND_MODES));
 		addOption(option);
 		option.onChange = onChangeColorBlind;
 
@@ -94,7 +112,7 @@ class MiscSettingsSubState extends BaseOptionsMenu
 
 	function onChangeColorBlind()
 	{
-		var index = ['Deutranopia', 'Protanopia', 'Tritanopia', 'Protanomaly', 'Deuteranomaly', 'Tritanomaly', 'Rod monochromacy', 'Cone monochromacy'].indexOf(ClientPrefs.colorBlindMode);
+		final index = Main.COLORBLIND_MODES.indexOf(ClientPrefs.colorBlindMode);
 		Main.updateColorblindFilter(index, ClientPrefs.colorBlindIntensity);
 	}
 }

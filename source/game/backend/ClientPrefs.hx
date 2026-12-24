@@ -6,11 +6,10 @@ import flixel.input.keyboard.FlxKey;
 
 import lime.ui.WindowVSyncMode;
 
-import game.states.backend.Achievements;
 import game.backend.Controls;
 
 /**
- * ClientPrefs class to manage client preferences and settings.
+ * ClientPrefs class to manage client preferences and settings
  */
 class ClientPrefs {
     /**
@@ -42,12 +41,12 @@ class ClientPrefs {
     public static var hitsoundVolume:Float = 0;
     public static var pauseMusic:String = 'Tea Time';
     public static var checkForUpdates:Bool = true;
-    public static var comboStacking:Bool = true;
     public static var colorBlindMode:String = 'None';
     public static var colorBlindIntensity:Float = 1;
     public static var cacheOnGPU:Bool = #if !switch false #else true #end;
     public static var noBordersScreen:Bool = #if mobile false #else true #end;
     public static var adaptiveCache:Bool = false;
+    public static var useStreamingAudio:Bool = false;
     
     public static var comboOffset:Array<Int> = [0, 0, 0, 0, 0, 0];
     public static var ratingOffset:Int = 0;
@@ -86,7 +85,8 @@ class ClientPrefs {
         'volume_up' => [NUMPADPLUS, PLUS],
         'volume_down' => [NUMPADMINUS, MINUS],
         'debug_1' => [SEVEN, NONE],
-        'debug_2' => [EIGHT, NONE]
+        'debug_2' => [EIGHT, NONE],
+        'debug_3' => [NINE, NONE],
     ];
 
     public static var defaultKeys:Map<String, Array<FlxKey>> = null;
@@ -128,12 +128,12 @@ class ClientPrefs {
         vsync = false;
         unlimitedFPS = false;
         checkForUpdates = true;
-        comboStacking = true;
         colorBlindMode = 'None';
         colorBlindIntensity = 1;
         cacheOnGPU = #if !switch false #else true #end;
         noBordersScreen = #if mobile false #else true #end;
         adaptiveCache = false;
+        useStreamingAudio = false;
         comboOffset = [0, 0, 0, 0, 0, 0];
         ratingOffset = 0;
         sickWindow = 45;
@@ -182,12 +182,12 @@ class ClientPrefs {
         FlxG.save.data.vsync = vsync;
         FlxG.save.data.unlimitedFPS = unlimitedFPS;
         FlxG.save.data.checkForUpdates = checkForUpdates;
-        FlxG.save.data.comboStacking = comboStacking;
         FlxG.save.data.colorBlindMode = colorBlindMode;
         FlxG.save.data.colorBlindIntensity = colorBlindIntensity;
         FlxG.save.data.cacheOnGPU = cacheOnGPU;
         FlxG.save.data.noBordersScreen = noBordersScreen;
         FlxG.save.data.adaptiveCache = adaptiveCache;
+        FlxG.save.data.useStreamingAudio = useStreamingAudio;
         FlxG.save.data.comboOffset = comboOffset;
         FlxG.save.data.ratingOffset = ratingOffset;
         FlxG.save.data.sickWindow = sickWindow;
@@ -195,10 +195,8 @@ class ClientPrefs {
         FlxG.save.data.badWindow = badWindow;
         FlxG.save.data.safeFrames = safeFrames;
         FlxG.save.data.gameplaySettings = gameplaySettings;
-        FlxG.save.data.achievementsMap = Achievements.achievementsMap;
-        FlxG.save.data.henchmenDeath = Achievements.henchmenDeath;
 
-        var save:FlxSave = new FlxSave();
+        final save:FlxSave = new FlxSave();
         save.bind('Preferences', CoolUtil.getSavePath());
         save.data.customControls = keyBinds;
         save.flush();
@@ -233,12 +231,12 @@ class ClientPrefs {
         if (FlxG.save.data.vsync != null) vsync = FlxG.save.data.vsync;
         if (FlxG.save.data.unlimitedFPS != null) unlimitedFPS = FlxG.save.data.unlimitedFPS;
         if (FlxG.save.data.checkForUpdates != null) checkForUpdates = FlxG.save.data.checkForUpdates;
-        if (FlxG.save.data.comboStacking != null) comboStacking = FlxG.save.data.comboStacking;
         if (FlxG.save.data.colorBlindMode != null) colorBlindMode = FlxG.save.data.colorBlindMode;
         if (FlxG.save.data.colorBlindIntensity != null) colorBlindIntensity = FlxG.save.data.colorBlindIntensity;
         if (FlxG.save.data.cacheOnGPU != null) cacheOnGPU = FlxG.save.data.cacheOnGPU;
         if (FlxG.save.data.noBordersScreen != null) noBordersScreen = FlxG.save.data.noBordersScreen;
         if (FlxG.save.data.adaptiveCache != null) adaptiveCache = FlxG.save.data.adaptiveCache;
+        if (FlxG.save.data.useStreamingAudio != null) useStreamingAudio = FlxG.save.data.useStreamingAudio;
         if (FlxG.save.data.comboOffset != null) comboOffset = FlxG.save.data.comboOffset;
         if (FlxG.save.data.ratingOffset != null) ratingOffset = FlxG.save.data.ratingOffset;
         if (FlxG.save.data.sickWindow != null) sickWindow = FlxG.save.data.sickWindow;
@@ -249,10 +247,13 @@ class ClientPrefs {
 
         applySettings();
         
-        var save:FlxSave = new FlxSave();
+        final save:FlxSave = new FlxSave();
         save.bind('Preferences', CoolUtil.getSavePath());
-        if (save.data.customControls != null) {
-            keyBinds = save.data.customControls;
+        if (save.data.customControls != null) 
+        {
+            final loadedControls:Map<String, Array<FlxKey>> = save.data.customControls;
+            for (control => keys in loadedControls)
+                keyBinds.set(control, keys);
         }
         reloadControls();
     }
@@ -273,21 +274,33 @@ class ClientPrefs {
 			FlxG.drawFramerate = 0;
 			FlxG.updateFramerate = 0;
 		}
-		else
-		{
-			var targetFPS:Int = framerate;
-			if(targetFPS > FlxG.drawFramerate)
-			{
-				FlxG.updateFramerate = targetFPS;
-				FlxG.drawFramerate = targetFPS;
-			}
-			else
-			{
-				FlxG.drawFramerate = targetFPS;
-				FlxG.updateFramerate = targetFPS;
-			}
-		}
+		else if (vsync)
+        {
+            final targetFPS = openfl.Lib.application.window.displayMode.refreshRate ?? 60;
+            
+            FlxG.drawFramerate = targetFPS;
+            FlxG.updateFramerate = targetFPS;
+        }
+        else
+        {
+            final targetFPS:Int = framerate;
+            if(targetFPS > FlxG.drawFramerate)
+            {
+                FlxG.updateFramerate = targetFPS;
+                FlxG.drawFramerate = targetFPS;
+            }
+            else
+            {
+                FlxG.drawFramerate = targetFPS;
+                FlxG.updateFramerate = targetFPS;
+            }
+        }
 		#end
+
+        FlxSprite.defaultAntialiasing = globalAntialiasing;
+
+        FlxG.scaleMode = noBordersScreen ? new flixel.system.scaleModes.BaseScaleMode() : new flixel.system.scaleModes.RatioScaleMode();
+        FlxG.sound.useStreamingForAll = ClientPrefs.useStreamingAudio;
         
         if (FlxG.save.data.volume != null) FlxG.sound.volume = FlxG.save.data.volume;
         if (FlxG.save.data.mute != null) FlxG.sound.muted = FlxG.save.data.mute;
@@ -302,7 +315,10 @@ class ClientPrefs {
         reloadVolumeKeys();
     }
 
-    public static function copyKey(arrayToCopy:Array<FlxKey>):Array<FlxKey> {
+    public static function copyKey(arrayToCopy:Array<FlxKey>):Array<FlxKey> 
+    {
+        if (arrayToCopy == null) return [NONE];
+
         var copiedArray:Array<FlxKey> = arrayToCopy.copy();
         var i:Int = 0;
         var len:Int = copiedArray.length;
